@@ -374,6 +374,38 @@ class CampaignScheduler:
                 activated += 1
         return activated
 
+    # Node types that are never telephony calls and should be dispatched
+    # regardless of the campaign's business-hours calling window.
+    _NON_CALL_NODE_TYPES: frozenset[str] = frozenset(
+        {"EMAIL", "LINKEDIN", "WAIT", "STOP", "CONDITION"}
+    )
+
+    @staticmethod
+    def _split_by_node_type(
+        batch: list[Execution],
+        workflow,
+    ) -> tuple[list[Execution], list[Execution]]:
+        """Split *batch* into (call_executions, non_call_executions).
+
+        Uses the workflow's node list to look up each execution's current
+        node type.  Executions whose node id is not found (e.g. legacy
+        workflows with no graph) are treated as call executions so the
+        existing business-hours gate still applies to them.
+        """
+        node_type_map: dict[str, str] = {
+            n["id"]: (n.get("type") or "").upper()
+            for n in (workflow.nodes or [])
+        }
+        call_execs: list[Execution] = []
+        non_call_execs: list[Execution] = []
+        for execution in batch:
+            node_type = node_type_map.get(execution.current_node_id or "", "")
+            if node_type in CampaignScheduler._NON_CALL_NODE_TYPES:
+                non_call_execs.append(execution)
+            else:
+                call_execs.append(execution)
+        return call_execs, non_call_execs
+
     @staticmethod
     def _advance_active(db: Session, now: datetime, dispatcher) -> tuple[int, int]:
         """Pace dispatch + detect completion for ``active`` campaigns."""
@@ -427,8 +459,8 @@ class CampaignScheduler:
             if queued == 0:
                 continue
 
-            # Respect the calling window — defer to the next valid one.
-            if not within_hours:
+            workflow = CampaignScheduler._active_workflow(db, campaign.id)
+            if workflow is None:
                 continue
 
             cph, mcc = _resolve_pacing(campaign)
@@ -442,20 +474,28 @@ class CampaignScheduler:
                 dispatched_last_hour=dispatched_last_hour,
                 tick_seconds=settings.CAMPAIGN_SCHEDULER_INTERVAL_SECONDS,
             )
-            if allowance <= 0:
-                continue
-
-            workflow = CampaignScheduler._active_workflow(db, campaign.id)
-            if workflow is None:
-                continue
 
             batch = ExecutionRepository.list_queued(
-                db, workflow.id, limit=allowance, now=now
+                db, workflow.id, limit=max(allowance, 100), now=now
             )
             if not batch:
                 continue
 
-            dispatcher(db, batch)
-            total_dispatched += len(batch)
+            call_execs, non_call_execs = CampaignScheduler._split_by_node_type(
+                batch, workflow
+            )
+
+            # Non-CALL nodes (EMAIL, LINKEDIN, WAIT, STOP, CONDITION) are
+            # dispatched regardless of the business-hours calling window —
+            # only outbound phone calls should respect calling hours.
+            if non_call_execs:
+                dispatcher(db, non_call_execs)
+                total_dispatched += len(non_call_execs)
+
+            # CALL nodes respect the calling-hours window and pacing budget.
+            if call_execs and within_hours and allowance > 0:
+                to_dispatch = call_execs[:allowance]
+                dispatcher(db, to_dispatch)
+                total_dispatched += len(to_dispatch)
 
         return total_dispatched, total_completed
