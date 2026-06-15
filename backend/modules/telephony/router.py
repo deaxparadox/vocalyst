@@ -13,6 +13,7 @@ import uuid
 from datetime import timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -43,6 +44,7 @@ from modules.telephony.schema import (
     CallListResponse,
     CallResponse,
     InitiateCallRequest,
+    RecordingListResponse,
     RetryCallResponse,
     WebhookAck,
 )
@@ -322,6 +324,38 @@ async def list_calls(
         answered_by=answered_by,
     )
     return CallListResponse(calls=[_row_to_response(r) for r in rows])
+
+
+@router.get("/recordings", response_model=RecordingListResponse)
+async def list_recordings(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    tenant=Depends(requires(Role.OWNER, Role.ADMIN, Role.AGENT)),
+    db: Session = Depends(get_db),
+):
+    """List all calls that have an uploaded S3 recording.
+
+    Returns paginated results ordered by upload time (newest first).
+    Use ``GET /telephony/calls/{id}/recording`` to obtain a short-lived
+    presigned playback URL for a specific recording.
+    """
+    org_id = _tenant_org_id(tenant)
+    rows = TelephonyCallRepository.list_recordings(
+        db, organization_id=org_id, limit=limit, offset=offset
+    )
+    total = TelephonyCallRepository.count_recordings(db, organization_id=org_id)
+    log.info(
+        "telephony.recordings.list",
+        org_id=str(org_id) if org_id else None,
+        total=total,
+        returned=len(rows),
+    )
+    return RecordingListResponse(
+        recordings=[_row_to_response(r) for r in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/calls/{call_id}", response_model=CallResponse)
@@ -832,6 +866,90 @@ async def get_recording_url(
         "presigned_url": url,
         "expires_in": settings.S3_PRESIGNED_URL_EXPIRES,
     }
+
+
+@router.get("/calls/{call_id}/recording/stream")
+async def stream_recording(
+    call_id: uuid.UUID,
+    request: Request,
+    tenant=Depends(requires(Role.OWNER, Role.ADMIN, Role.AGENT)),
+    svc: TelephonyService = Depends(get_telephony_service),
+):
+    """Stream the raw audio bytes for a call recording through the API.
+
+    Proxies the S3 object so the browser never contacts S3 directly —
+    this avoids cross-origin (CORS) issues entirely.  Supports the
+    ``Range`` header so the HTML5 audio element can seek without
+    re-downloading the full file.
+
+    Returns ``204 No Content`` when no recording has been stored yet.
+    """
+    row = await svc.get_call(call_id)
+    if row is None:
+        raise HTTPException(404, "call not found")
+    org = _tenant_org_id(tenant)
+    if row.organization_id is not None and org is not None and row.organization_id != org:
+        raise HTTPException(404, "call not found")
+
+    if not row.recording_url:
+        raise HTTPException(204, "no recording available")
+
+    if not settings.S3_RECORDINGS_BUCKET:
+        raise HTTPException(503, "S3 recording storage is not configured")
+
+    try:
+        data, content_type = await get_s3_client().get_bytes(row.recording_url)
+    except Exception as exc:
+        log.exception("telephony.recording.stream_error", call_id=call_id)
+        raise HTTPException(500, "failed to retrieve recording") from exc
+
+    total = len(data)
+    range_header = request.headers.get("range")
+
+    if range_header:
+        # Parse "bytes=start-end"
+        try:
+            unit, rng = range_header.split("=", 1)
+            start_str, end_str = rng.split("-", 1)
+            start = int(start_str) if start_str else 0
+            end = int(end_str) if end_str else total - 1
+            end = min(end, total - 1)
+        except (ValueError, IndexError):
+            start, end = 0, total - 1
+
+        chunk = data[start : end + 1]
+
+        def _iter():
+            yield chunk
+
+        headers = {
+            "Content-Range": f"bytes {start}-{end}/{total}",
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(len(chunk)),
+            "Content-Disposition": "inline",
+            "Cache-Control": "private, max-age=3600",
+        }
+        return StreamingResponse(
+            _iter(),
+            status_code=206,
+            media_type=content_type,
+            headers=headers,
+        )
+
+    def _iter_full():
+        yield data
+
+    return StreamingResponse(
+        _iter_full(),
+        status_code=200,
+        media_type=content_type,
+        headers={
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(total),
+            "Content-Disposition": "inline",
+            "Cache-Control": "private, max-age=3600",
+        },
+    )
 
 
 @router.post(

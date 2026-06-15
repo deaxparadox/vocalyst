@@ -50,6 +50,11 @@ export type TelephonyCall = {
   voicemail_dropped: boolean;
   voicemail_dropped_at: string | null;
   voicemail_recording_url: string | null;
+  // Call recording stored in S3.
+  recording_sid: string | null;
+  recording_url: string | null;
+  recording_duration_seconds: number | null;
+  recording_uploaded_at: string | null;
   extra: Record<string, unknown> | null;
   created_at: string;
   updated_at: string;
@@ -199,4 +204,61 @@ export type AmdDiagnostics = {
 export async function getAmdDiagnostics(): Promise<AmdDiagnostics> {
   const res = await api.get<AmdDiagnostics>("/telephony/diagnostics");
   return res.data;
+}
+
+// ---------------------------------------------------------------------------
+// Recordings
+// ---------------------------------------------------------------------------
+
+export type RecordingListResponse = {
+  recordings: TelephonyCall[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export async function listRecordings(params: {
+  limit?: number;
+  offset?: number;
+} = {}): Promise<RecordingListResponse> {
+  const res = await api.get<RecordingListResponse>("/telephony/recordings", { params });
+  return res.data;
+}
+
+export type RecordingUrlResponse = {
+  presigned_url: string | null;
+  expires_in: number | null;
+};
+
+export async function getRecordingUrl(callId: string): Promise<RecordingUrlResponse> {
+  const res = await api.get<RecordingUrlResponse>(
+    `/telephony/calls/${encodeURIComponent(callId)}/recording`
+  );
+  return res.data;
+}
+
+/**
+ * Fetch the recording audio as a Blob through the authenticated API proxy,
+ * then return a local object URL.  This avoids S3 CORS issues entirely since
+ * the browser only contacts our own backend.
+ *
+ * Caller must revoke the URL when done: URL.revokeObjectURL(url)
+ */
+export async function fetchRecordingBlob(callId: string): Promise<string> {
+  const token = localStorage.getItem("token");
+  const baseUrl =
+    (import.meta.env.VITE_API_URL as string | undefined) ??
+    "http://localhost:8001/api/v1";
+  const url = `${baseUrl}/telephony/calls/${encodeURIComponent(callId)}/recording/stream`;
+
+  const resp = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+
+  if (!resp.ok) {
+    throw new Error(`Recording stream returned ${resp.status}`);
+  }
+
+  const blob = await resp.blob();
+  return URL.createObjectURL(blob);
 }

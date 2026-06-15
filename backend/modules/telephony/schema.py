@@ -150,6 +150,13 @@ class CallListResponse(BaseModel):
     calls: list[CallResponse]
 
 
+class RecordingListResponse(BaseModel):
+    recordings: list[CallResponse]
+    total: int
+    limit: int
+    offset: int
+
+
 # ---------------------------------------------------------------------------
 # Call events (read API for debugging UIs)
 # ---------------------------------------------------------------------------

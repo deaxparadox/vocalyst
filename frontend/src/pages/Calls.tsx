@@ -7,9 +7,11 @@ import {
   Loader2,
   Mic,
   MicOff,
+  Pause,
   Phone,
   PhoneCall,
   PhoneOff,
+  Play,
   Radio,
   RefreshCw,
   Send,
@@ -50,6 +52,7 @@ import { useActivePlaybooks } from "@/hooks/useActivePlaybooks";
 import {
   cancelCall,
   deleteCall,
+  fetchRecordingBlob,
   initiateCall,
   listCalls,
   retryCall,
@@ -1142,6 +1145,74 @@ function RecentPhoneCalls({
   );
 }
 
+// ---------------------------------------------------------------------------
+// Inline mini audio player for call recordings
+// ---------------------------------------------------------------------------
+
+function InlineRecordingPlayer({ callId }: { callId: string }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "paused" | "error">("idle");
+  const blobUrlRef = useRef<string | null>(null);
+
+  async function handlePlay() {
+    if (state === "playing") {
+      audioRef.current?.pause();
+      setState("paused");
+      return;
+    }
+    if (state === "paused" && audioRef.current) {
+      audioRef.current.play().then(() => setState("playing")).catch(() => setState("error"));
+      return;
+    }
+    setState("loading");
+    try {
+      const url = await fetchRecordingBlob(callId);
+      blobUrlRef.current = url;
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => setState("paused");
+      audio.onerror = () => setState("error");
+      await audio.play();
+      setState("playing");
+    } catch {
+      setState("error");
+    }
+  }
+
+  // Revoke blob URL when component unmounts.
+  const cleanup = () => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+    audioRef.current?.pause();
+  };
+  useEffect(() => cleanup, []);
+
+  const icon = state === "loading" ? <Loader2 size={10} className="animate-spin" /> :
+               state === "playing" ? <Pause size={10} /> :
+               state === "error" ? <X size={10} /> :
+               <Play size={10} className="ml-0.5" />;
+
+  return (
+    <button
+      onClick={(e) => { e.stopPropagation(); void handlePlay(); }}
+      disabled={state === "loading" || state === "error"}
+      title={state === "error" ? "Recording unavailable" : state === "playing" ? "Pause recording" : "Play recording"}
+      className={`text-[10px] px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors ${
+        state === "error"
+          ? "bg-red-500/10 text-red-300/70 cursor-not-allowed"
+          : state === "playing"
+          ? "bg-violet-500/25 text-violet-200"
+          : "bg-white/[0.06] text-white/60 hover:text-violet-200 hover:bg-violet-500/15"
+      }`}
+    >
+      {icon}
+      {state === "playing" ? "Pause" : state === "error" ? "Unavailable" : "Recording"}
+    </button>
+  );
+}
+
 function CallRow({
   call,
   onChanged,
@@ -1220,6 +1291,7 @@ function CallRow({
             )}
             <StatusPill call={call} />
             <AnswerTypePill call={call} />
+            {call.recording_url && <InlineRecordingPlayer callId={call.id} />}
             {call.direction === "inbound" && (
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300">
                 inbound

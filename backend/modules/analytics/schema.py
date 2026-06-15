@@ -182,3 +182,44 @@ class MeetingsDailyPoint(BaseModel):
 class MeetingsTrendResponse(BaseModel):
     total: int
     daily: list[MeetingsDailyPoint]
+
+
+# ---------------------------------------------------------------------------
+# Cost-per-meeting analytics
+# ---------------------------------------------------------------------------
+
+
+class ServiceCostBreakdownSchema(BaseModel):
+    openai_usd: float
+    elevenlabs_usd: float
+    deepgram_usd: float
+    livekit_usd: float
+    twilio_usd: float
+    total_usd: float
+
+
+class DailyCostPoint(BaseModel):
+    date: str
+    total_cost_usd: float
+    calls: int
+    meetings: int
+
+
+class CampaignCostStat(BaseModel):
+    campaign_id: str
+    campaign_name: str
+    calls: int
+    meetings_booked: int
+    total_cost_usd: float
+    cost_per_meeting_usd: float
+    breakdown: ServiceCostBreakdownSchema
+
+
+class CostPerMeetingResponse(BaseModel):
+    meetings_booked: int
+    total_calls: int
+    total_cost_usd: float
+    cost_per_meeting_usd: float
+    breakdown: ServiceCostBreakdownSchema
+    by_campaign: list[CampaignCostStat]
+    daily: list[DailyCostPoint]

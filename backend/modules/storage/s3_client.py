@@ -108,6 +108,33 @@ class S3RecordingClient:
             raise
 
     # ------------------------------------------------------------------
+    # Stream / download
+    # ------------------------------------------------------------------
+
+    def get_object(self, s3_key: str) -> dict:
+        """Return the raw boto3 get_object response dict.
+
+        The caller is responsible for reading and closing ``Body``.
+        Raises ``ClientError`` on any S3 error (including 404).
+        """
+        return self._client.get_object(Bucket=self._bucket, Key=s3_key)
+
+    async def get_bytes(self, s3_key: str) -> tuple[bytes, str]:
+        """Download an S3 object and return ``(content_bytes, content_type)``.
+
+        Runs the blocking boto3 call in a thread so callers on the asyncio
+        loop don't stall.
+        """
+
+        def _get() -> tuple[bytes, str]:
+            resp = self._client.get_object(Bucket=self._bucket, Key=s3_key)
+            data = resp["Body"].read()
+            ct = resp.get("ContentType") or "audio/mpeg"
+            return data, ct
+
+        return await asyncio.to_thread(_get)
+
+    # ------------------------------------------------------------------
     # Delete
     # ------------------------------------------------------------------
 

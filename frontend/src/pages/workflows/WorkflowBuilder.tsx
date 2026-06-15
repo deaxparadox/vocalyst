@@ -450,7 +450,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
         />
 
         {/* Test workflow button */}
-        <Button
+        {/* <Button
           variant="ghost"
           size="sm"
           onClick={() => setTestPanelOpen((v) => !v)}
@@ -462,7 +462,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
         >
           <FlaskConical size={13} />
           Test
-        </Button>
+        </Button> */}
       </div>
 
       {/* Completed-campaign read-only banner */}

@@ -108,7 +108,7 @@ export default function Header() {
   const [menuOpen, setMenuOpen]   = useState(false);
   const [signing,  setSigning]    = useState(false);
 
-  const pageLabel = routeLabels[location.pathname] ?? "Aifficient";
+  const pageLabel = routeLabels[location.pathname] ?? "Tellaigent";
 
   async function signout() {
     setSigning(true);
@@ -124,7 +124,7 @@ export default function Header() {
   return (
     <header className="h-[52px] border-b border-white/[0.05] flex items-center justify-between gap-2 px-3 sm:px-6 bg-[#07070a] relative z-10">
 
-      {/* Left — hamburger (mobile) + breadcrumb */}
+      {/* Left — logo (desktop) + hamburger (mobile) + breadcrumb */}
       <div className="flex items-center gap-2 text-[13px] min-w-0">
         <button
           type="button"
@@ -135,8 +135,8 @@ export default function Header() {
           <Menu size={15} />
         </button>
         <span className="text-white/25 hidden sm:inline truncate max-w-[140px] md:max-w-none">
-          {user?.organization?.name ?? "Aifficient"}
-     </span>
+          {user?.organization?.name ?? "Tellaigent"}
+        </span>
         <svg
           width="12"
           height="12"

@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import type { WorkflowTemplate } from "@/types/workflow";
 import TemplateCard from "./TemplateCard";
 
-const TABS = ["All", "Cold Outreach", "Follow-Up", "LinkedIn", "Qualification", "Demo Booking"];
+const TABS = ["All", "Cold Outreach", "Follow-Up", "Qualification", "Demo Booking"];
 
 function normalise(s: string) {
   return s.toLowerCase().replace(/[-_\s]+/g, " ").trim();
@@ -30,6 +30,8 @@ export default function TemplateGallery({ templates, loading, error, onSelect }:
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return templates.filter((t) => {
+      if (normalise(t.category ?? "") === "linkedin") return false;
+      if (t.nodes.some((n) => (n.type as string).toUpperCase() === "LINKEDIN")) return false;
       if (!categoryMatches(t, activeTab)) return false;
       if (!q) return true;
       return (

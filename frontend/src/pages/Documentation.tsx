@@ -358,7 +358,7 @@ const SECTIONS: Section[] = [
           no-answer calls have a <em>Retry</em> button.
         </Q>
         <Q q="Where do I report a bug?">
-          Email <Code>support@aifficient.ai</Code> or ping us in your shared
+          Email <Code>support@tellaigent.ai</Code> or ping us in your shared
           Slack channel. Include the call ID (visible in the URL or Transcripts
           page) so we can pull the full session log.
         </Q>
@@ -403,7 +403,8 @@ export default function Documentation() {
             </p>
           </div>
           <a
-            href="https://aifficient.ai/docs"
+            // href="https://aifficient.ai/docs"
+            href="#"
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 text-[12px] text-white/60 hover:text-white border border-white/[0.08] hover:border-white/[0.16] bg-white/[0.03] hover:bg-white/[0.05] rounded-[8px] px-3 h-8 transition-colors self-start sm:self-auto"
@@ -447,13 +448,13 @@ export default function Documentation() {
                       className={cn(
                         "w-full flex items-center gap-2.5 px-2.5 h-8 rounded-[7px] text-[12.5px] transition-colors text-left",
                         active
-                          ? "bg-violet-500/10 text-white"
+                          ? "bg-blue-500/10 text-white"
                           : "text-white/55 hover:text-white/85 hover:bg-white/[0.03]"
                       )}
                     >
                       <Icon
                         size={13}
-                        className={active ? "text-violet-300" : "text-white/40"}
+                        className={active ? "text-blue-400" : "text-white/40"}
                       />
                       <span className="truncate">{s.title}</span>
                     </button>
@@ -474,7 +475,7 @@ export default function Documentation() {
                   className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6 scroll-mt-4"
                 >
                   <header className="flex items-start gap-3 mb-4">
-                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-[9px] bg-violet-500/10 border border-violet-500/25 text-violet-300 shrink-0">
+                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-[9px] bg-blue-500/10 border border-blue-500/25 text-blue-400 shrink-0">
                       <Icon size={15} />
                     </span>
                     <div className="min-w-0">
@@ -492,19 +493,19 @@ export default function Documentation() {
             })}
 
             {/* Footer */}
-            <div className="rounded-[12px] border border-violet-500/20 bg-violet-500/[0.04] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="rounded-[12px] border border-blue-500/20 bg-blue-500/[0.04] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <div className="text-[13px] text-white font-medium">
                   Still stuck?
                 </div>
                 <p className="text-[12px] text-white/55 mt-0.5">
-                  Email <Code>support@aifficient.ai</Code> and we'll get back
+                  Email <Code>support@tellaigent.ai</Code> and we'll get back
                   within one business day.
                 </p>
               </div>
               <a
-                href="mailto:support@aifficient.ai"
-                className="inline-flex items-center gap-1.5 text-[12px] text-violet-200 hover:text-white bg-violet-600 hover:bg-violet-500 rounded-[8px] px-3.5 h-8 font-medium transition-colors self-start sm:self-auto"
+                href="mailto:support@tellaigent.ai"
+                className="inline-flex items-center gap-1.5 text-[12px] text-blue-200 hover:text-white bg-blue-600 hover:bg-blue-500 rounded-[8px] px-3.5 h-8 font-medium transition-colors self-start sm:self-auto"
               >
                 Contact support
                 <ChevronRight size={12} />
@@ -539,7 +540,7 @@ function H({ children }: { children: React.ReactNode }) {
 
 function Code({ children }: { children: React.ReactNode }) {
   return (
-    <code className="px-1.5 py-0.5 rounded-[5px] bg-white/[0.06] border border-white/[0.08] text-violet-200 font-mono text-[12px]">
+    <code className="px-1.5 py-0.5 rounded-[5px] bg-white/[0.06] border border-white/[0.08] text-blue-300 font-mono text-[12px]">
       {children}
     </code>
   );
@@ -549,7 +550,7 @@ function Crumb({ to, children }: { to: string; children: React.ReactNode }) {
   return (
     <Link
       to={to}
-      className="text-violet-300 hover:text-violet-200 underline-offset-2 hover:underline"
+      className="text-blue-400 hover:text-blue-300 underline-offset-2 hover:underline"
     >
       {children}
     </Link>
@@ -567,7 +568,7 @@ function Step({
 }) {
   return (
     <div className="flex gap-3">
-      <span className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-violet-500/15 border border-violet-500/30 text-[11px] font-semibold text-violet-200">
+      <span className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full bg-blue-500/15 border border-blue-500/30 text-[11px] font-semibold text-blue-300">
         {n}
       </span>
       <div className="min-w-0">
@@ -590,7 +591,7 @@ function Callout({
   const toneClass =
     tone === "amber"
       ? "border-amber-500/25 bg-amber-500/[0.06] text-amber-100/90"
-      : "border-violet-500/25 bg-violet-500/[0.06] text-violet-100/90";
+      : "border-blue-500/25 bg-blue-500/[0.06] text-blue-100/90";
   return (
     <div
       className={cn(

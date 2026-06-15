@@ -20,6 +20,7 @@ import ProtectedRoute from "@/router/ProtectedRoute";
 import { Link } from "react-router-dom";
 import WorkflowBuilder from "@/pages/workflows/WorkflowBuilder";
 import CampaignMonitor from "@/pages/campaigns/CampaignMonitor";
+import Recordings from "@/pages/Recordings";
 
 
 function NotFound() {
@@ -128,6 +129,15 @@ export const router =
       element: (
         <ProtectedRoute>
           <Transcripts />
+        </ProtectedRoute>
+      ),
+    },
+
+    {
+      path: "/recordings",
+      element: (
+        <ProtectedRoute>
+          <Recordings />
         </ProtectedRoute>
       ),
     },

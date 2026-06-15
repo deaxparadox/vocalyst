@@ -8,7 +8,7 @@ import {
   PhoneOutgoing,
   BarChart3,
   FileText,
-  Stethoscope,
+  Mic,
   Settings as SettingsIcon,
   X,
 } from "lucide-react";
@@ -32,7 +32,7 @@ const PRIMARY: Item[] = [
 const INSIGHTS: Item[] = [
   { to: "/analytics", label: "Analytics", icon: BarChart3 },
   { to: "/transcripts", label: "Transcripts", icon: FileText },
-  { to: "/diagnostics", label: "AMD Diagnostics", icon: Stethoscope },
+  { to: "/recordings", label: "Recordings", icon: Mic },
 ];
 
 export default function Sidebar() {
@@ -103,10 +103,10 @@ export default function Sidebar() {
       >
         <div className="sidebar-brand h-[52px] flex items-center justify-between px-5 border-b border-white/[0.05]">
           <span
-            className="text-[13px] font-medium text-white"
-            style={{ letterSpacing: "0.2em" }}
+            className="text-[13px] font-bold text-white"
+            style={{ letterSpacing: "0.12em", fontFamily: "'DM Mono', monospace" }}
           >
-            AI<span className="text-violet-300">FF</span>ICIENT
+            TELL<span style={{ color: "#2563EB" }}>AI</span>GENT
           </span>
           {/* Mobile close affordance. Hidden on desktop. */}
           <button

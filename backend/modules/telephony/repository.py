@@ -306,6 +306,40 @@ class TelephonyCallRepository:
             .all()
         )
 
+    @staticmethod
+    def list_recordings(
+        db: Session,
+        *,
+        organization_id: uuid.UUID | None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> Sequence[TelephonyCall]:
+        """Return calls that have an uploaded S3 recording, newest first."""
+        q = (
+            db.query(TelephonyCall)
+            .filter(TelephonyCall.recording_url.isnot(None))
+        )
+        if organization_id is not None:
+            q = q.filter(TelephonyCall.organization_id == organization_id)
+        return (
+            q.order_by(desc(TelephonyCall.recording_uploaded_at))
+            .limit(max(1, min(limit, 500)))
+            .offset(max(0, offset))
+            .all()
+        )
+
+    @staticmethod
+    def count_recordings(
+        db: Session,
+        *,
+        organization_id: uuid.UUID | None,
+    ) -> int:
+        """Total number of calls with recordings (for pagination)."""
+        q = db.query(TelephonyCall).filter(TelephonyCall.recording_url.isnot(None))
+        if organization_id is not None:
+            q = q.filter(TelephonyCall.organization_id == organization_id)
+        return q.count()
+
 
 class TelephonyEventRepository:
     """Append-only writes to ``telephony_events``."""

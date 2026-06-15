@@ -287,6 +287,80 @@ class LiveKitService:
         )
 
     # ------------------------------------------------------------------
+    # Egress (room recording → S3)
+    # ------------------------------------------------------------------
+
+    async def start_room_egress(
+        self,
+        *,
+        room_name: str,
+        s3_key: str,
+        bucket: str,
+        aws_access_key: str,
+        aws_secret: str,
+        region: str,
+        audio_only: bool = True,
+    ) -> str:
+        """Start a room-composite egress that writes the call audio directly to S3.
+
+        Returns the ``egress_id`` that must be passed to :meth:`stop_egress`
+        when the call ends.  Raises :exc:`LiveKitError` on failure.
+        """
+        client = await self._get_client()
+
+        s3_upload = lkapi.S3Upload(
+            access_key=aws_access_key,
+            secret=aws_secret,
+            region=region,
+            bucket=bucket,
+        )
+        file_output = lkapi.EncodedFileOutput(
+            filepath=s3_key,
+            file_type=lkapi.EncodedFileType.OGG,
+            s3=s3_upload,
+        )
+        req = lkapi.RoomCompositeEgressRequest(
+            room_name=room_name,
+            audio_only=audio_only,
+            file_outputs=[file_output],
+        )
+
+        try:
+            info = await client.egress.start_room_composite_egress(req)
+        except Exception as exc:
+            log.exception(
+                "livekit.egress.start_failed",
+                room=room_name,
+                s3_key=s3_key,
+            )
+            raise LiveKitError(f"failed to start egress: {exc}") from exc
+
+        egress_id: str = info.egress_id
+        log.info(
+            "livekit.egress.started",
+            room=room_name,
+            egress_id=egress_id,
+            bucket=bucket,
+            s3_key=s3_key,
+        )
+        return egress_id
+
+    async def stop_egress(self, egress_id: str) -> None:
+        """Stop an active egress (best-effort — logs on failure, never raises)."""
+        client = await self._get_client()
+        try:
+            await client.egress.stop_egress(
+                lkapi.StopEgressRequest(egress_id=egress_id)
+            )
+            log.info("livekit.egress.stopped", egress_id=egress_id)
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "livekit.egress.stop_failed",
+                egress_id=egress_id,
+                error=str(exc),
+            )
+
+    # ------------------------------------------------------------------
     # Tokens
     # ------------------------------------------------------------------
 

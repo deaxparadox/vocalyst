@@ -18,6 +18,7 @@ from modules.auth.tenant import get_current_tenant
 from modules.analytics.repository import AnalyticsRepository
 from modules.analytics.schema import (
     CallAnalyticsResponse,
+    CostPerMeetingResponse,
     EmailAnalyticsResponse,
     FunnelResponse,
     LinkedInAnalyticsResponse,
@@ -160,3 +161,18 @@ async def trends(
 ):
     """Executions per day and campaign growth within the date window."""
     return AnalyticsRepository.trends(db, _org_uuid(tenant), days)
+
+
+# ---------------------------------------------------------------------------
+# Cost-per-meeting
+# ---------------------------------------------------------------------------
+
+
+@router.get("/cost-per-meeting", response_model=CostPerMeetingResponse)
+async def cost_per_meeting(
+    days: int = Depends(_days_param),
+    db: Session = Depends(get_db),
+    tenant=Depends(get_current_tenant),
+):
+    """Total AI/voice spend and cost-per-meeting, broken down by campaign and service."""
+    return AnalyticsRepository.cost_per_meeting(db, _org_uuid(tenant), days)

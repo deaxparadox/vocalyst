@@ -18,10 +18,12 @@ import LinkedInAnalytics from "@/components/analytics/LinkedInAnalytics";
 import FunnelAnalytics from "@/components/analytics/FunnelAnalytics";
 import WorkflowAnalytics from "@/components/analytics/WorkflowAnalytics";
 import MeetingsChart from "@/components/analytics/MeetingsChart";
+import CostAnalytics from "@/components/analytics/CostAnalytics";
 import { cn } from "@/lib/utils";
 import {
   analyticsApi,
   type CallAnalyticsData,
+  type CostPerMeetingData,
   type EmailAnalyticsData,
   type FunnelData,
   type LinkedInAnalyticsData,
@@ -36,7 +38,7 @@ import {
 // ---------------------------------------------------------------------------
 
 type Range = 7 | 30 | 90;
-type TabId = "overview" | "campaigns" | "email" | "calls" | "linkedin" | "funnel" | "workflow";
+type TabId = "overview" | "campaigns" | "email" | "calls" | "linkedin" | "funnel" | "workflow" | "costs";
 
 const RANGES: { id: Range; label: string }[] = [
   { id: 7, label: "7d" },
@@ -52,6 +54,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "linkedin", label: "LinkedIn" },
   { id: "funnel", label: "Funnel" },
   { id: "workflow", label: "Workflow" },
+  { id: "costs", label: "Costs" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -132,6 +135,15 @@ const EMPTY_WORKFLOW: WorkflowAnalyticsData = {
 };
 const EMPTY_TRENDS: TrendsData = { executions_per_day: [], campaign_growth: [] };
 const EMPTY_MEETINGS: MeetingsTrendData = { total: 0, daily: [] };
+const EMPTY_COSTS: CostPerMeetingData = {
+  meetings_booked: 0,
+  total_calls: 0,
+  total_cost_usd: 0,
+  cost_per_meeting_usd: 0,
+  breakdown: { openai_usd: 0, elevenlabs_usd: 0, deepgram_usd: 0, livekit_usd: 0, twilio_usd: 0, total_usd: 0 },
+  by_campaign: [],
+  daily: [],
+};
 
 // ---------------------------------------------------------------------------
 // Component
@@ -151,12 +163,13 @@ export default function Analytics() {
   const [workflow, setWorkflow] = useState<WorkflowAnalyticsData>(EMPTY_WORKFLOW);
   const [trends, setTrends] = useState<TrendsData>(EMPTY_TRENDS);
   const [meetings, setMeetings] = useState<MeetingsTrendData>(EMPTY_MEETINGS);
+  const [costs, setCosts] = useState<CostPerMeetingData>(EMPTY_COSTS);
 
   const load = useCallback(async (days: Range) => {
     setLoading(true);
     setError(null);
     try {
-      const [ov, em, ca, li, fu, wf, tr, mt] = await Promise.all([
+      const [ov, em, ca, li, fu, wf, tr, mt, co] = await Promise.all([
         analyticsApi.overview(days),
         analyticsApi.email(days),
         analyticsApi.calls(days),
@@ -165,6 +178,7 @@ export default function Analytics() {
         analyticsApi.workflow(days),
         analyticsApi.trends(days),
         analyticsApi.meetings(days),
+        analyticsApi.costPerMeeting(days),
       ]);
       setOverview(ov);
       setEmail(em);
@@ -174,6 +188,7 @@ export default function Analytics() {
       setWorkflow(wf);
       setTrends(tr);
       setMeetings(mt);
+      setCosts(co);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load analytics");
     } finally {
@@ -198,6 +213,7 @@ export default function Analytics() {
       linkedin,
       funnel,
       workflow,
+      costs,
     };
     const payload = payloads[tab] as Record<string, unknown>;
 
@@ -351,6 +367,9 @@ export default function Analytics() {
             )}
             {tab === "workflow" && (
               <WorkflowAnalytics data={workflow} />
+            )}
+            {tab === "costs" && (
+              <CostAnalytics data={costs} />
             )}
           </div>
         )}

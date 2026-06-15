@@ -241,7 +241,7 @@ class AuthService:
         <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#07070a;color:#e5e5e5;border-radius:12px">
           <h2 style="color:#ffffff;margin-bottom:8px">Reset your password</h2>
           <p style="color:#a3a3a3;font-size:14px">Hi {user.full_name},<br><br>
-          Click the button below to reset your Aifficient password.
+          Click the button below to reset your Tellaigent  password.
           This link expires in <strong>1 hour</strong>.</p>
           <a href="{reset_url}"
              style="display:inline-block;margin-top:24px;padding:12px 28px;background:#7c3aed;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600">
@@ -256,14 +256,14 @@ class AuthService:
 
         text_body = (
             f"Hi {user.full_name},\n\n"
-            "Reset your Aifficient password by visiting the link below (expires in 1 hour):\n\n"
+            "Reset your Tellaigent  password by visiting the link below (expires in 1 hour):\n\n"
             f"{reset_url}\n\n"
             "If you didn't request this, ignore this email."
         )
 
         send_email_async(
             to=user.email,
-            subject="Reset your Aifficient password",
+            subject="Reset your Tellaigent  password",
             text_body=text_body,
             html_body=html_body,
         )

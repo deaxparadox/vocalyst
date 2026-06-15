@@ -121,7 +121,7 @@ def _build_html(
                        border-top:1px solid #e8eaed;">
               <p style="font-size:12px;color:#999;margin:0;text-align:center;">
                 This meeting was booked by {organizer_name}. &nbsp;|&nbsp;
-                Powered by Aifficient
+                Powered by Tellaigent 
               </p>
             </td>
           </tr>

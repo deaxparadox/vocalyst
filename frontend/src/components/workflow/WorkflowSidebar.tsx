@@ -20,6 +20,7 @@ interface PaletteItem {
   label: string;
   icon: ReactNode;
   colorClass: string; // border + text colour classes (static, no dynamic concat)
+  disabled?: boolean;
 }
 
 const COMMUNICATION_NODES: PaletteItem[] = [
@@ -40,6 +41,7 @@ const COMMUNICATION_NODES: PaletteItem[] = [
     label: "LinkedIn",
     icon: <Briefcase size={14} />,
     colorClass: "border-sky-700/60 text-sky-300 hover:bg-sky-950/50",
+    disabled: true,
   },
 ];
 
@@ -66,15 +68,21 @@ const LOGIC_NODES: PaletteItem[] = [
 
 function NodeTile({ item }: { item: PaletteItem }) {
   function onDragStart(event: React.DragEvent<HTMLDivElement>) {
+    if (item.disabled) { event.preventDefault(); return; }
     event.dataTransfer.setData("application/workflow-node-type", item.type);
     event.dataTransfer.effectAllowed = "move";
   }
 
   return (
     <div
-      draggable
+      draggable={!item.disabled}
       onDragStart={onDragStart}
-      className={`flex items-center gap-2 rounded-lg border px-3 py-2 cursor-grab active:cursor-grabbing select-none transition-colors text-[12px] font-medium bg-[#12121a] ${item.colorClass}`}
+      title={item.disabled ? "Coming soon" : undefined}
+      className={`flex items-center gap-2 rounded-lg border px-3 py-2 select-none transition-colors text-[12px] font-medium bg-[#12121a] ${
+        item.disabled
+          ? "opacity-40 cursor-not-allowed border-white/10 text-white/30"
+          : `cursor-grab active:cursor-grabbing ${item.colorClass}`
+      }`}
     >
       {item.icon}
       {item.label}

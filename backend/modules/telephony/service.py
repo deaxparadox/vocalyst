@@ -671,9 +671,102 @@ class TelephonyService:
             identity=result.identity,
         )
 
+        # Start LiveKit room egress → audio goes directly to S3.
+        # Only attempted when S3 is fully configured; failures are logged
+        # but never fatal so the call continues.
+        egress_id: str | None = None
+        egress_s3_key: str | None = None
+        if (
+            settings.S3_RECORDINGS_BUCKET
+            and settings.AWS_ACCESS_KEY_ID
+            and settings.AWS_SECRET_ACCESS_KEY
+        ):
+            row_for_egress = await asyncio.to_thread(
+                self._fetch_by_id, telephony_call_id
+            )
+            org_seg = (
+                str(row_for_egress.organization_id)
+                if row_for_egress and row_for_egress.organization_id
+                else "no-org"
+            )
+            camp_seg = (
+                str(row_for_egress.campaign_id)
+                if row_for_egress and row_for_egress.campaign_id
+                else "no-campaign"
+            )
+            egress_s3_key = (
+                f"recordings/{org_seg}/{camp_seg}"
+                f"/{telephony_call_id}/room-composite.ogg"
+            )
+            try:
+                egress_id = await self._livekit.start_room_egress(
+                    room_name=room_name,
+                    s3_key=egress_s3_key,
+                    bucket=settings.S3_RECORDINGS_BUCKET,
+                    aws_access_key=settings.AWS_ACCESS_KEY_ID,
+                    aws_secret=settings.AWS_SECRET_ACCESS_KEY,
+                    region=settings.AWS_REGION,
+                )
+                log.info(
+                    "telephony.livekit_sip.egress_started",
+                    call_id=str(telephony_call_id),
+                    room=room_name,
+                    egress_id=egress_id,
+                    s3_key=egress_s3_key,
+                )
+            except Exception:
+                log.exception(
+                    "telephony.livekit_sip.egress_start_failed",
+                    call_id=str(telephony_call_id),
+                    room=room_name,
+                )
+                egress_id = None
+
         # Wait for the call to end: the caller's SIP participant leaves the
         # room (hangup) or the agent runner finishes (idle timeout / stop).
         await self._await_call_end(room_name, sip_identity=result.identity)
+
+        # Stop egress and persist the S3 key on the call row.
+        if egress_id and egress_s3_key:
+            await self._livekit.stop_egress(egress_id)
+            try:
+                with _db_scope() as db:
+                    row_fresh = TelephonyCallRepository.get(
+                        db, telephony_call_id
+                    )
+                    if row_fresh is not None:
+                        duration_for_recording = max(
+                            0,
+                            int((datetime.utcnow() - answered_at).total_seconds()),
+                        )
+                        TelephonyCallRepository.update_recording(
+                            db,
+                            row_fresh,
+                            recording_sid=egress_id,
+                            recording_url=egress_s3_key,
+                            recording_duration_seconds=duration_for_recording,
+                        )
+                        TelephonyEventRepository.append(
+                            db,
+                            event_type="recording_uploaded",
+                            call_sid=result.sip_call_id,
+                            telephony_call_id=telephony_call_id,
+                            organization_id=organization_id,
+                            source="system",
+                            payload={
+                                "recording_sid": egress_id,
+                                "s3_key": egress_s3_key,
+                                "duration_seconds": duration_for_recording,
+                                "method": "livekit_egress",
+                            },
+                        )
+            except Exception:
+                log.exception(
+                    "telephony.livekit_sip.recording_db_update_failed",
+                    call_id=str(telephony_call_id),
+                    egress_id=egress_id,
+                    s3_key=egress_s3_key,
+                )
 
         duration = max(0, int((datetime.utcnow() - answered_at).total_seconds()))
         await asyncio.to_thread(
@@ -1281,7 +1374,7 @@ class TelephonyService:
         # Inbound path — bootstrap.
         room_name = explicit_room or self._generate_room_name(None)
         opening_line = (
-            "Hi, this is the Aifficient AI assistant — how can I help?"
+            "Hi, this is the Tellaigent  AI assistant — how can I help?"
         )
         persona = settings.AI_DEFAULT_PERSONA
         framework = settings.AI_QUALIFICATION_FRAMEWORK

@@ -15,10 +15,13 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from modules.ai.model import AICall, AICallSummary, AITranscriptEntry
 from modules.campaign.execution_model import Execution
 from modules.campaign.model import Campaign
 from modules.campaign.workflow_model import Workflow
 from modules.leads.model import Lead, LeadActivity
+from modules.telephony.model import TelephonyCall
+from modules.analytics.cost_calculator import compute_aggregated_cost, ServiceCostBreakdown
 
 # Call outcomes that represent a connected/completed call (not retryable).
 _COMPLETED_CALL_OUTCOMES = frozenset(
@@ -593,4 +596,232 @@ class AnalyticsRepository:
                 {"date": r.day.strftime("%Y-%m-%d"), "count": r.cnt}
                 for r in camp_rows
             ],
+        }
+
+    # ------------------------------------------------------------------ #
+    # Cost-per-meeting
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def cost_per_meeting(db: Session, org_id: uuid.UUID, days: int) -> dict:
+        """Aggregate AI/voice service costs and compute cost-per-meeting.
+
+        Join strategy:
+          telephony_calls (campaign_id, duration, price)
+            → ai_calls (via room_name = call_id)
+            → ai_call_summaries (tokens)
+            → ai_transcript_entries (assistant char count for ElevenLabs)
+
+        Meetings booked are counted via executions.outcome = 'meeting_booked'
+        joined back to campaigns for the per-campaign breakdown.
+        """
+        since = _since(days)
+
+        # ── 1. Telephony aggregates per campaign ─────────────────────────
+        # TelephonyCall has a direct campaign_id column so no workflow join needed.
+        tc_rows = db.execute(
+            select(
+                TelephonyCall.campaign_id,
+                func.count(TelephonyCall.id).label("call_count"),
+                func.coalesce(func.sum(TelephonyCall.duration_seconds), 0).label("total_duration"),
+                func.coalesce(func.sum(func.abs(TelephonyCall.price)), 0).label("total_twilio"),
+            )
+            .where(
+                TelephonyCall.organization_id == org_id,
+                TelephonyCall.created_at >= since,
+                TelephonyCall.campaign_id.isnot(None),
+            )
+            .group_by(TelephonyCall.campaign_id)
+        ).all()
+
+        # Build map: campaign_id → {call_count, duration, twilio}
+        tc_map: dict[uuid.UUID, dict] = {
+            r.campaign_id: {
+                "call_count": r.call_count,
+                "total_duration": int(r.total_duration or 0),
+                "total_twilio": float(r.total_twilio or 0.0),
+            }
+            for r in tc_rows
+        }
+
+        # ── 2. OpenAI token aggregates per campaign ───────────────────────
+        token_rows = db.execute(
+            select(
+                TelephonyCall.campaign_id,
+                func.coalesce(func.sum(AICallSummary.total_prompt_tokens), 0).label("prompt"),
+                func.coalesce(func.sum(AICallSummary.total_completion_tokens), 0).label("completion"),
+            )
+            .join(AICall, AICall.call_id == TelephonyCall.room_name)
+            .join(AICallSummary, AICallSummary.call_id == AICall.call_id)
+            .where(
+                TelephonyCall.organization_id == org_id,
+                TelephonyCall.created_at >= since,
+                TelephonyCall.campaign_id.isnot(None),
+            )
+            .group_by(TelephonyCall.campaign_id)
+        ).all()
+
+        token_map: dict[uuid.UUID, dict] = {
+            r.campaign_id: {
+                "prompt": int(r.prompt or 0),
+                "completion": int(r.completion or 0),
+            }
+            for r in token_rows
+        }
+
+        # ── 3. ElevenLabs character aggregates per campaign ───────────────
+        char_rows = db.execute(
+            select(
+                TelephonyCall.campaign_id,
+                func.coalesce(
+                    func.sum(func.length(AITranscriptEntry.content)), 0
+                ).label("chars"),
+            )
+            .join(AICall, AICall.call_id == TelephonyCall.room_name)
+            .join(AITranscriptEntry, AITranscriptEntry.call_id == AICall.call_id)
+            .where(
+                TelephonyCall.organization_id == org_id,
+                TelephonyCall.created_at >= since,
+                TelephonyCall.campaign_id.isnot(None),
+                AITranscriptEntry.role == "assistant",
+            )
+            .group_by(TelephonyCall.campaign_id)
+        ).all()
+
+        char_map: dict[uuid.UUID, int] = {
+            r.campaign_id: int(r.chars or 0) for r in char_rows
+        }
+
+        # ── 4. Meetings booked per campaign ──────────────────────────────
+        meeting_rows = db.execute(
+            select(
+                Campaign.id.label("campaign_id"),
+                Campaign.name.label("campaign_name"),
+                func.count(func.distinct(Execution.lead_id)).label("meetings"),
+            )
+            .join(Workflow, Workflow.campaign_id == Campaign.id)
+            .join(Execution, Execution.workflow_id == Workflow.id)
+            .where(
+                Campaign.organization_id == org_id,
+                Execution.outcome == "meeting_booked",
+                Execution.lead_id.isnot(None),
+                Execution.created_at >= since,
+            )
+            .group_by(Campaign.id, Campaign.name)
+        ).all()
+
+        meeting_map: dict[uuid.UUID, dict] = {
+            r.campaign_id: {"name": r.campaign_name, "meetings": int(r.meetings)}
+            for r in meeting_rows
+        }
+
+        # ── 5. Campaign name fallback for campaigns with calls but no meetings ─
+        all_campaign_ids = set(tc_map.keys()) | set(meeting_map.keys())
+        name_rows = db.execute(
+            select(Campaign.id, Campaign.name)
+            .where(Campaign.id.in_(list(all_campaign_ids)))
+        ).all() if all_campaign_ids else []
+        name_map: dict[uuid.UUID, str] = {r.id: r.name for r in name_rows}
+
+        # ── 6. Daily breakdown (calls + spend + meetings) ─────────────────
+        daily_tc = db.execute(
+            select(
+                func.date_trunc("day", TelephonyCall.created_at).label("day"),
+                func.count(TelephonyCall.id).label("calls"),
+                func.coalesce(func.sum(TelephonyCall.duration_seconds), 0).label("duration"),
+                func.coalesce(func.sum(func.abs(TelephonyCall.price)), 0).label("twilio"),
+            )
+            .where(
+                TelephonyCall.organization_id == org_id,
+                TelephonyCall.created_at >= since,
+            )
+            .group_by(func.date_trunc("day", TelephonyCall.created_at))
+            .order_by(func.date_trunc("day", TelephonyCall.created_at))
+        ).all()
+
+        daily_meetings = db.execute(
+            select(
+                func.date_trunc("day", Execution.created_at).label("day"),
+                func.count(func.distinct(Execution.lead_id)).label("meetings"),
+            )
+            .join(Workflow, Workflow.id == Execution.workflow_id)
+            .join(Campaign, Campaign.id == Workflow.campaign_id)
+            .where(
+                Campaign.organization_id == org_id,
+                Execution.outcome == "meeting_booked",
+                Execution.lead_id.isnot(None),
+                Execution.created_at >= since,
+            )
+            .group_by(func.date_trunc("day", Execution.created_at))
+        ).all()
+
+        daily_meeting_map: dict[str, int] = {
+            r.day.strftime("%Y-%m-%d"): int(r.meetings) for r in daily_meetings
+        }
+
+        # ── 7. Assemble per-campaign results ──────────────────────────────
+        by_campaign = []
+        org_total = ServiceCostBreakdown()
+        org_calls = 0
+        org_meetings = 0
+
+        for cid in all_campaign_ids:
+            tc = tc_map.get(cid, {"call_count": 0, "total_duration": 0, "total_twilio": 0.0})
+            tok = token_map.get(cid, {"prompt": 0, "completion": 0})
+            chars = char_map.get(cid, 0)
+            met = meeting_map.get(cid, {"meetings": 0})
+            cname = name_map.get(cid, str(cid))
+
+            cost = compute_aggregated_cost(
+                prompt_tokens=tok["prompt"],
+                completion_tokens=tok["completion"],
+                assistant_chars=chars,
+                total_duration_seconds=tc["total_duration"],
+                total_twilio_usd=tc["total_twilio"],
+            )
+            meetings_count = met["meetings"]
+            calls_count = tc["call_count"]
+            cpm = cost.total_usd / meetings_count if meetings_count else 0.0
+
+            by_campaign.append({
+                "campaign_id": str(cid),
+                "campaign_name": cname,
+                "calls": calls_count,
+                "meetings_booked": meetings_count,
+                "total_cost_usd": round(cost.total_usd, 4),
+                "cost_per_meeting_usd": round(cpm, 4),
+                "breakdown": cost.to_dict(),
+            })
+
+            org_total = org_total + cost
+            org_calls += calls_count
+            org_meetings += meetings_count
+
+        by_campaign.sort(key=lambda x: -x["total_cost_usd"])
+        org_cpm = org_total.total_usd / org_meetings if org_meetings else 0.0
+
+        # Daily cost rows
+        daily_result = []
+        for row in daily_tc:
+            date_key = row.day.strftime("%Y-%m-%d")
+            # Use simple duration-based cost for daily (no per-call AI join for speed)
+            daily_cost = compute_aggregated_cost(
+                total_duration_seconds=int(row.duration or 0),
+                total_twilio_usd=float(row.twilio or 0.0),
+            )
+            daily_result.append({
+                "date": date_key,
+                "total_cost_usd": round(daily_cost.total_usd, 4),
+                "calls": int(row.calls),
+                "meetings": daily_meeting_map.get(date_key, 0),
+            })
+
+        return {
+            "meetings_booked": org_meetings,
+            "total_calls": org_calls,
+            "total_cost_usd": round(org_total.total_usd, 4),
+            "cost_per_meeting_usd": round(org_cpm, 4),
+            "breakdown": org_total.to_dict(),
+            "by_campaign": by_campaign,
+            "daily": daily_result,
         }

@@ -1040,7 +1040,7 @@ class BookingHandler:
                     to_name="Team",
                     slot=start,
                     meet_link=meet_link,
-                    organizer_name="Aifficient AI",
+                    organizer_name="Tellaigent  AI",
                     timezone=state.timezone,
                     duration_minutes=state.duration_minutes,
                 )

@@ -222,7 +222,7 @@ def _qualification_block(
 
 
 _DEFAULT_CONTEXT: dict[str, str] = {
-    "agent_name": "Aifficient Agent",
+    "agent_name": "Tellaigent  Agent",
     "company": "our company",
     # When the lead's name is unknown, we want the rendered prompt to
     # read naturally ("on a live phone call with the prospect" rather

@@ -1,5 +1,5 @@
 import { useForm } from "react-hook-form";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { login, forgotPassword, formatAuthError } from "@/services/auth";
 import { useAuth } from "@/store/auth";
@@ -7,11 +7,23 @@ import { useAuth } from "@/store/auth";
 type LoginForm = {
   email: string;
   password: string;
+  rememberMe: boolean;
 };
 
 type ForgotForm = {
   forgotEmail: string;
 };
+
+function TellaigentLogo({ className = "" }: { className?: string }) {
+  return (
+    <span
+      className={`font-bold tracking-[0.12em] text-white ${className}`}
+      style={{ fontFamily: "'DM Mono', monospace" }}
+    >
+      TELL<span style={{ color: "#2563EB" }}>AI</span>GENT
+    </span>
+  );
+}
 
 export default function Login() {
   const {
@@ -72,43 +84,35 @@ export default function Login() {
           className="absolute inset-0 pointer-events-none"
           style={{
             background:
-              "radial-gradient(ellipse 80% 60% at 10% 90%, rgba(109,40,217,0.22) 0%, transparent 65%)",
+              "radial-gradient(ellipse 80% 60% at 10% 90%, rgba(37,99,235,0.18) 0%, transparent 65%)",
           }}
         />
-        <span
-          className="relative text-sm font-semibold tracking-[0.18em] text-white/80"
-          style={{ fontFamily: "'DM Mono', monospace" }}
-        >
-          AIF<span className="text-violet-400">F</span>ICIENT
-        </span>
-        <div className="relative space-y-5">
+        <TellaigentLogo className="relative text-sm" />
+
+        <div className="relative space-y-6">
           <p
-            className="text-[13px] text-white/30 uppercase tracking-widest font-medium mb-6"
+            className="text-[13px] text-white/30 uppercase tracking-widest font-medium"
             style={{ fontFamily: "'DM Mono', monospace" }}
           >
-            Live metrics
+            Secure platform access
           </p>
-          {[
-            { num: "284", label: "Calls made today" },
-            { num: "34", label: "Meetings booked" },
-            { num: "12%", label: "Conversion rate" },
-          ].map((s) => (
-            <div key={s.label} className="flex items-baseline gap-3">
-              <span
-                className="text-[32px] font-semibold text-white/90 leading-none"
-                style={{ fontFamily: "'DM Mono', monospace" }}
-              >
-                {s.num}
-              </span>
-              <span className="text-[13px] text-white/35">{s.label}</span>
-            </div>
-          ))}
+          <p className="text-[14px] text-white/40 leading-relaxed max-w-[280px]">
+            Manage your campaigns, AI agents, call results, transcripts and meeting outcomes — all in one place.
+          </p>
         </div>
+
         <p
-          className="relative text-[15px] text-white/25 leading-relaxed"
-          style={{ fontFamily: "'DM Serif Display', serif" }}
+          className="relative text-[13px] text-white/20 leading-relaxed"
         >
-          Your AI sales team is running right now.
+          Tellaigent is provided by{" "}
+          <a
+            href="https://www.aifuturegroup.ai"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-white/35 hover:text-white/55 transition-colors underline underline-offset-2"
+          >
+            AI Future Group Ltd.
+          </a>
         </p>
       </div>
 
@@ -118,12 +122,7 @@ export default function Login() {
 
           {/* Mobile logo */}
           <div className="lg:hidden mb-8">
-            <span
-              className="text-sm font-semibold tracking-[0.18em] text-white/80"
-              style={{ fontFamily: "'DM Mono', monospace" }}
-            >
-              AIF<span className="text-violet-400">F</span>ICIENT
-            </span>
+            <TellaigentLogo className="text-sm" />
           </div>
 
           {/* ── Forgot Password panel ── */}
@@ -151,15 +150,15 @@ export default function Login() {
               </p>
 
               {forgotSent ? (
-                <div className="px-4 py-4 rounded-[10px] bg-violet-500/10 border border-violet-500/25 text-[13px] text-violet-300 leading-relaxed">
+                <div className="px-4 py-4 rounded-[10px] bg-blue-500/10 border border-blue-500/25 text-[13px] text-blue-300 leading-relaxed">
                   <p className="font-medium mb-1">Check your inbox</p>
-                  <p className="text-violet-300/70">
+                  <p className="text-blue-300/70">
                     If that email is registered, a reset link has been sent. It expires in 1 hour.
                   </p>
                   <button
                     type="button"
                     onClick={closeForgot}
-                    className="mt-4 w-full bg-violet-600 hover:bg-violet-500 text-white text-[13px] font-semibold py-2.5 rounded-[9px] transition-all"
+                    className="mt-4 w-full bg-blue-600 hover:bg-blue-500 text-white text-[13px] font-semibold py-2.5 rounded-[9px] transition-all"
                   >
                     Back to sign in
                   </button>
@@ -174,7 +173,7 @@ export default function Login() {
                       type="email"
                       placeholder="you@company.com"
                       autoComplete="email"
-                      className="w-full bg-white/[0.04] border border-white/[0.09] rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                      className="w-full bg-white/[0.04] border border-white/[0.09] rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
                       {...registerForgot("forgotEmail", { required: true })}
                     />
                   </div>
@@ -188,7 +187,7 @@ export default function Login() {
                   <button
                     type="submit"
                     disabled={isForgotSubmitting}
-                    className="w-full bg-violet-600 hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[14px] font-semibold py-2.5 rounded-[9px] transition-all hover:scale-[1.01] active:scale-[0.99]"
+                    className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[14px] font-semibold py-2.5 rounded-[9px] transition-all hover:scale-[1.01] active:scale-[0.99]"
                   >
                     {isForgotSubmitting ? (
                       <span className="flex items-center justify-center gap-2">
@@ -208,14 +207,21 @@ export default function Login() {
           ) : (
             /* ── Login panel ── */
             <div>
+              <p
+                className="text-[11px] text-white/30 uppercase tracking-widest font-medium mb-5"
+                style={{ fontFamily: "'DM Mono', monospace" }}
+              >
+                Secure platform access
+              </p>
+
               <h1
                 className="text-[28px] font-semibold text-white leading-tight mb-1"
                 style={{ fontFamily: "'DM Serif Display', serif" }}
               >
-                Welcome back
+                Log in to Tellaigent
               </h1>
               <p className="text-[13px] text-white/38 mb-8">
-                Sign in to your account to continue
+                Access your campaigns, AI agents, call results, transcripts and meeting outcomes.
               </p>
 
               <form onSubmit={handleSubmit(submit)} noValidate>
@@ -231,14 +237,14 @@ export default function Login() {
                     className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all
                       ${errors.email
                         ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                        : "border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                        : "border-white/[0.09] focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
                       }`}
                     {...register("email", { required: true })}
                   />
                 </div>
 
                 {/* Password */}
-                <div className="mb-2">
+                <div className="mb-4">
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-[11px] font-medium text-white/40 tracking-wide">
                       Password
@@ -246,7 +252,7 @@ export default function Login() {
                     <button
                       type="button"
                       onClick={() => setShowForgot(true)}
-                      className="text-[11px] text-violet-400/70 hover:text-violet-400 cursor-pointer transition-colors bg-transparent border-0 p-0"
+                      className="text-[11px] text-blue-400/70 hover:text-blue-400 cursor-pointer transition-colors bg-transparent border-0 p-0"
                     >
                       Forgot password?
                     </button>
@@ -259,7 +265,7 @@ export default function Login() {
                       className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 pr-9 text-[13px] text-white placeholder-white/20 outline-none transition-all
                         ${errors.password
                           ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                          : "border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                          : "border-white/[0.09] focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
                         }`}
                       {...register("password", { required: true })}
                     />
@@ -285,8 +291,24 @@ export default function Login() {
                   </div>
                 </div>
 
+                {/* Remember me */}
+                <div className="flex items-center gap-2 mb-5">
+                  <input
+                    type="checkbox"
+                    id="rememberMe"
+                    className="w-4 h-4 rounded border border-white/[0.15] bg-white/[0.04] accent-blue-500 cursor-pointer"
+                    {...register("rememberMe")}
+                  />
+                  <label
+                    htmlFor="rememberMe"
+                    className="text-[13px] text-white/40 cursor-pointer select-none"
+                  >
+                    Remember me
+                  </label>
+                </div>
+
                 {error && (
-                  <div className="mt-4 px-3 py-2.5 rounded-[8px] bg-red-500/8 border border-red-500/20 text-[12px] text-red-400">
+                  <div className="mb-4 px-3 py-2.5 rounded-[8px] bg-red-500/8 border border-red-500/20 text-[12px] text-red-400">
                     {error}
                   </div>
                 )}
@@ -294,7 +316,7 @@ export default function Login() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full mt-6 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[14px] font-semibold py-2.5 rounded-[9px] transition-all hover:scale-[1.01] active:scale-[0.99]"
+                  className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-[14px] font-semibold py-2.5 rounded-[9px] transition-all hover:scale-[1.01] active:scale-[0.99]"
                 >
                   {isSubmitting ? (
                     <span className="flex items-center justify-center gap-2">
@@ -305,36 +327,34 @@ export default function Login() {
                       Signing in…
                     </span>
                   ) : (
-                    "Continue →"
+                    "Log in"
                   )}
                 </button>
 
-                <div className="flex items-center gap-3 my-5">
-                  <div className="flex-1 h-px bg-white/[0.06]" />
-                  <span className="text-[11px] text-white/20">or</span>
-                  <div className="flex-1 h-px bg-white/[0.06]" />
-                </div>
-
-                <p className="text-center text-[13px] text-white/35">
-                  Don't have an account?{" "}
-                  <Link
-                    to="/signup"
-                    className="text-violet-400 hover:text-violet-300 transition-colors font-medium"
+                <p className="mt-6 text-center text-[12px] text-white/25 leading-relaxed">
+                  Need access? Contact your administrator or email{" "}
+                  <a
+                    href="mailto:hello@tellaigent.ai"
+                    className="text-blue-400/70 hover:text-blue-400 transition-colors"
                   >
-                    Sign up free
-                  </Link>
+                    hello@tellaigent.ai
+                  </a>
                 </p>
               </form>
             </div>
           )}
 
-          {/* Security note */}
-          <div className="mt-10 flex items-center justify-center gap-2 text-[11px] text-white/18">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="opacity-50">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
-            Secured with JWT + OAuth 2.0
+          {/* Footer note */}
+          <div className="mt-10 text-center text-[11px] text-white/18 leading-relaxed">
+            Tellaigent is provided by AI Future Group Ltd.{" "}
+            <a
+              href="https://www.aifuturegroup.ai"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-white/35 transition-colors underline underline-offset-2"
+            >
+              www.aifuturegroup.ai
+            </a>
           </div>
         </div>
       </div>

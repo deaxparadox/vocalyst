@@ -21,7 +21,7 @@ export default defineConfig({
     proxy: {
       '/api': {
         // Must match the uvicorn port (see backend scripts / e2e defaults).
-        target: process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:8001',
+        target: process.env.VITE_API_PROXY_TARGET ?? 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },
