@@ -112,8 +112,8 @@ app.add_middleware(
         # Vite network URL (public IP) when accessing UI remotely
         "http://116.202.210.102:20197",
         "https://handmade-agreed-dimple.ngrok-free.dev",
-        "https://aifuturegroup.co",
-        "https://www.aifuturegroup.co"
+        "https://tellaigent.ai",
+        "https://www.tellaigent.ai"
         
     ],
     # In non-production, accept any localhost/127.0.0.1 port AND any
@@ -150,7 +150,7 @@ for r in (
     app.include_router(r, prefix=settings.API_PREFIX)
 
 # Calendar OAuth callback is mounted at /auth/google (no /api/v1 prefix)
-# to match: https://api.aifuturegroup.co/auth/google/callback
+# to match: https://api.tellaigent.ai/auth/google/callback
 app.include_router(calendar_auth_router, prefix="/auth/google")
 
 # ---------------------------------------------------------------------------

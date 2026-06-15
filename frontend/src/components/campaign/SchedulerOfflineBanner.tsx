@@ -7,7 +7,7 @@ import { useAuth } from "@/store/auth";
 const POLL_MS = 60_000;
 
 export default function SchedulerOfflineBanner() {
-  const accessToken = useAuth((s) => s.accessToken);
+  const accessToken = useAuth((s) => s.token);
   const [status, setStatus] = useState<SchedulerStatus | null>(null);
 
   useEffect(() => {

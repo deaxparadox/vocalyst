@@ -164,7 +164,7 @@ def test_validate_voicemail_url_rejects_unreachable(bad_url):
     "good_url",
     [
         "https://cdn.test/vm.mp3",
-        "https://api.aifuturegroup.co/media/voicemail/x.mp3",
+        "https://api.tellaigent.ai/media/voicemail/x.mp3",
         "http://8.8.8.8/vm.mp3",  # public literal IP
     ],
 )
@@ -193,13 +193,13 @@ def test_store_recording_builds_public_served_url(tmp_path, monkeypatch):
 
     monkeypatch.setattr(settings, "VOICEMAIL_UPLOAD_DIR", str(tmp_path))
     monkeypatch.setattr(
-        settings, "TWILIO_PUBLIC_BASE_URL", "https://api.aifuturegroup.co"
+        settings, "TWILIO_PUBLIC_BASE_URL", "https://api.tellaigent.ai"
     )
     monkeypatch.setattr(settings, "VOICEMAIL_PUBLIC_ROUTE", "/media/voicemail")
     monkeypatch.setattr(settings, "VOICEMAIL_REQUIRE_PUBLIC_URL", True)
 
     url = vm.store_recording(campaign_id="abc", data=b"ID3audio" * 64, fmt="mp3")
-    assert url.startswith("https://api.aifuturegroup.co/media/voicemail/")
+    assert url.startswith("https://api.tellaigent.ai/media/voicemail/")
     assert url.endswith(".mp3")
     assert "file://" not in url
 

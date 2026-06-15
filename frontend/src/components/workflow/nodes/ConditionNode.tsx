@@ -5,7 +5,7 @@
  * sourceHandle="TRUE"; when from FALSE, sourceHandle="FALSE".
  * The WorkflowCanvas.onConnect handler copies this into the edge label.
  */
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { GitBranch } from "lucide-react";
 import BaseNode from "./BaseNode";
 import type { NodeData, ConditionConfig } from "@/types/workflow";
@@ -19,7 +19,7 @@ const CONDITION_LABELS: Record<string, string> = {
   CALL_FAILED: "Call failed?",
 };
 
-export default function ConditionNode({ data, selected }: NodeProps<NodeData>) {
+export default function ConditionNode({ data, selected }: NodeProps<Node<NodeData>>) {
   const cfg = data.config as ConditionConfig | undefined;
   const conditionLabel = cfg?.condition_type ? CONDITION_LABELS[cfg.condition_type] : undefined;
 

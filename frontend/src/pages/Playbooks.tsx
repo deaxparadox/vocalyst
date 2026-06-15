@@ -5,8 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   CircleCheck,
-  CircleDashed,
-  CircleX,
   Copy,
   Loader2,
   MessageCircleHeart,
@@ -14,7 +12,6 @@ import {
   RefreshCw,
   Send,
   ShieldAlert,
-  Sparkles,
   Trash2,
   Users,
   Volume2,
@@ -33,18 +30,14 @@ import {
   getPlaybook,
   listPlaybooks,
   publishPlaybook,
-  testPlaybook,
   updatePlaybook,
   type PlaybookDetail,
   type PlaybookFramework,
-  type ObjectionMatchResult,
   type PlaybookSummary,
 } from "@/services/playbook";
 import { listPersonas, type Persona } from "@/services/ai";
 import PlaybookFieldEditor from "@/components/playbooks/PlaybookFieldEditor";
 import ObjectionHandling from "@/components/playbooks/ObjectionHandling";
-import PlaybookBranchEditor from "@/components/playbooks/PlaybookBranchEditor";
-import { objectionTypeLabel } from "@/lib/playbookObjections";
 import CompanyIntroduction from "@/components/playbooks/CompanyIntroduction";
 import VoiceSettings from "@/components/playbooks/VoiceSettings";
 import {
@@ -59,7 +52,6 @@ import {
 import {
   FRAMEWORK_META,
   FRAMEWORK_PILL_CLASS,
-  QUAL_STATUS_META,
   STATUS_META,
   personaLabel,
 } from "@/lib/playbookCopy";
@@ -88,14 +80,6 @@ function applyFrameworkChange(
   return { ...detail, framework: newFramework };
 }
 
-type TestResultData = {
-  score: number;
-  status: string;
-  newly: string[];
-  fired: string[];
-  objection?: ObjectionMatchResult | null;
-};
-
 export default function Playbooks() {
   const me = useMe((s) => s.data);
   const canEdit = canManageMembers(me?.role);
@@ -107,11 +91,6 @@ export default function Playbooks() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [testText, setTestText] = useState(
-    "We have budget approved for Q3 and I'm the VP of Sales."
-  );
-  const [testResult, setTestResult] = useState<TestResultData | null>(null);
-
   async function loadList() {
     setLoading(true);
     try {
@@ -129,7 +108,6 @@ export default function Playbooks() {
     try {
       const pb = await getPlaybook(id);
       setDetail(pb);
-      setTestResult(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load playbook");
     }
@@ -265,29 +243,6 @@ export default function Playbooks() {
       await loadList();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Duplicate failed");
-    }
-  }
-
-  async function handleTest() {
-    if (!detail) return;
-    setSaving(true);
-    try {
-      const res = await testPlaybook(detail.id, { user_text: testText });
-      const after = res.qualification_after as {
-        score?: number;
-        status?: string;
-      };
-      setTestResult({
-        score: after.score ?? 0,
-        status: after.status ?? "in_progress",
-        newly: res.newly_set_fields ?? [],
-        fired: res.branches_fired ?? [],
-        objection: res.objection_matched ?? null,
-      });
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Test failed");
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -752,166 +707,6 @@ function Card({
         )}
       </div>
       {children}
-    </div>
-  );
-}
-
-function TestResult({
-  result,
-  detail,
-}: {
-  result: TestResultData;
-  detail: PlaybookDetail;
-}) {
-  const meta = QUAL_STATUS_META[result.status] ?? QUAL_STATUS_META.in_progress;
-  const fieldByKey = new Map(detail.fields.map((f) => [f.key, f]));
-  const branchById = new Map(
-    (detail.branches ?? []).map((b) => [b.id, b])
-  );
-  const StatusIcon =
-    result.status === "qualified"
-      ? CircleCheck
-      : result.status === "disqualified"
-      ? CircleX
-      : CircleDashed;
-  return (
-    <div className="mt-4 space-y-3">
-      <div className="flex items-center gap-3 flex-wrap">
-        <ScoreRing value={result.score} />
-        <div className="flex-1 min-w-[180px]">
-          <div
-            className={`inline-flex items-center gap-1.5 text-[11px] rounded-full border px-2 py-0.5 ${meta.pill}`}
-          >
-            <StatusIcon size={12} />
-            {meta.label}
-          </div>
-          <div className="text-[12px] text-white/60 mt-1">
-            Score {result.score} / 100
-          </div>
-        </div>
-      </div>
-
-      <ResultRow
-        label="Newly answered"
-        emptyText="No fields matched this turn."
-      >
-        {result.newly.map((k) => {
-          const f = fieldByKey.get(k);
-          return (
-            <span
-              key={k}
-              className="text-[11px] rounded-full border border-emerald-400/25 bg-emerald-500/10 text-emerald-200 px-2 py-0.5"
-            >
-              {f?.display_name ?? k}
-            </span>
-          );
-        })}
-      </ResultRow>
-
-      <ResultRow
-        label="Branches that fired"
-        emptyText="No branch rules triggered."
-      >
-        {result.fired.map((id) => {
-          const b = branchById.get(id);
-          return (
-            <span
-              key={id}
-              className="text-[11px] rounded-full border border-violet-400/25 bg-violet-500/10 text-violet-100 px-2 py-0.5"
-            >
-              {b?.name ?? id}
-            </span>
-          );
-        })}
-      </ResultRow>
-
-      {result.objection && (
-        <div className="rounded-[8px] border border-amber-500/25 bg-amber-500/5 px-3 py-2.5 space-y-1.5">
-          <div className="text-[11px] font-medium text-amber-200/90">
-            Objection matched:{" "}
-            {objectionTypeLabel(result.objection.objection_type)}
-            <span className="text-white/40 font-normal ml-1">
-              ({result.objection.strategy}, score{" "}
-              {Math.round(result.objection.score * 100)}%)
-            </span>
-          </div>
-          <p className="text-[11px] text-white/55 leading-snug">
-            <span className="text-white/40">Configured response: </span>
-            {result.objection.objection_response}
-          </p>
-          {result.objection.fallback_response && (
-            <p className="text-[11px] text-white/45 leading-snug">
-              <span className="text-white/35">Fallback: </span>
-              {result.objection.fallback_response}
-            </p>
-          )}
-          <p className="text-[10px] text-white/35">
-            The rendered system prompt below includes turn-level guidance for
-            this objection.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ResultRow({
-  label,
-  emptyText,
-  children,
-}: {
-  label: string;
-  emptyText: string;
-  children: React.ReactNode;
-}) {
-  const arr = Array.isArray(children) ? children : [children];
-  const isEmpty = arr.length === 0 || arr.every((c) => !c);
-  return (
-    <div>
-      <div className="text-[10px] uppercase tracking-wide text-white/40 mb-1">
-        {label}
-      </div>
-      {isEmpty ? (
-        <div className="text-[11px] text-white/40">{emptyText}</div>
-      ) : (
-        <div className="flex flex-wrap gap-1.5">{children}</div>
-      )}
-    </div>
-  );
-}
-
-function ScoreRing({ value }: { value: number }) {
-  const v = Math.max(0, Math.min(100, value));
-  const radius = 22;
-  const c = 2 * Math.PI * radius;
-  const dash = (v / 100) * c;
-  const color =
-    v >= 75 ? "#34d399" : v >= 40 ? "#fbbf24" : "#f87171";
-  return (
-    <div className="relative w-[58px] h-[58px]">
-      <svg viewBox="0 0 60 60" className="w-full h-full -rotate-90">
-        <circle
-          cx="30"
-          cy="30"
-          r={radius}
-          stroke="rgba(255,255,255,0.08)"
-          strokeWidth="6"
-          fill="none"
-        />
-        <circle
-          cx="30"
-          cy="30"
-          r={radius}
-          stroke={color}
-          strokeWidth="6"
-          fill="none"
-          strokeDasharray={`${dash} ${c}`}
-          strokeLinecap="round"
-        />
-      </svg>
-      <div className="absolute inset-0 flex items-center justify-center text-[14px] font-semibold text-white">
-        {v}
-      </div>
     </div>
   );
 }

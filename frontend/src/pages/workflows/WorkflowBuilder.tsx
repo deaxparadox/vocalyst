@@ -30,7 +30,7 @@ import TemplateSelector from "@/components/workflow/templates/TemplateSelector";
 import VersionHistoryDrawer from "@/components/workflow/versions/VersionHistoryDrawer";
 import WorkflowTestPanel from "@/components/workflow/WorkflowTestPanel";
 import type { NodeConfig, WorkflowTemplate, WorkflowRestoreResponse } from "@/types/workflow";
-import { ArrowLeft, FlaskConical } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -172,7 +172,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
   const navigate = useNavigate();
   const { screenToFlowPosition } = useReactFlow();
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<NodeData>([]);
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node<NodeData>>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -214,7 +214,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
           if (wf.nodes?.length) {
             const { nodes: rfNodes, edges: rfEdges } = backendToFlow(
               wf.nodes as Array<Record<string, unknown>>,
-              wf.edges as Array<Record<string, unknown>>
+              wf.edges as unknown as Array<Record<string, unknown>>
             );
             setNodes(rfNodes);
             setEdges(rfEdges);
@@ -335,7 +335,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
     (template: WorkflowTemplate) => {
       const { nodes: rfNodes, edges: rfEdges } = backendToFlow(
         template.nodes as Array<Record<string, unknown>>,
-        template.edges as Array<Record<string, unknown>>
+        template.edges as unknown as Array<Record<string, unknown>>
       );
       setNodes(rfNodes);
       setEdges(rfEdges);
@@ -351,7 +351,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
     (response: WorkflowRestoreResponse) => {
       const { nodes: rfNodes, edges: rfEdges } = backendToFlow(
         response.nodes as Array<Record<string, unknown>>,
-        response.edges as Array<Record<string, unknown>>
+        response.edges as unknown as Array<Record<string, unknown>>
       );
       setNodes(rfNodes);
       setEdges(rfEdges);

@@ -1,9 +1,9 @@
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { StopCircle } from "lucide-react";
 import BaseNode from "./BaseNode";
 import type { NodeData } from "@/types/workflow";
 
-export default function StopNode({ data, selected }: NodeProps<NodeData>) {
+export default function StopNode({ data, selected }: NodeProps<Node<NodeData>>) {
   return (
     <>
       <Handle type="target" position={Position.Top} className="!bg-rose-400 !border-rose-600" />

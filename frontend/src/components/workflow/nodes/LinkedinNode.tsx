@@ -1,9 +1,9 @@
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Briefcase } from "lucide-react";
 import BaseNode from "./BaseNode";
 import type { NodeData } from "@/types/workflow";
 
-export default function LinkedinNode({ data, selected }: NodeProps<NodeData>) {
+export default function LinkedinNode({ data, selected }: NodeProps<Node<NodeData>>) {
   const action = data.action as string | undefined;
 
   return (

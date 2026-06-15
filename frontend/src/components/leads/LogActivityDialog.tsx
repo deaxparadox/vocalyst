@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatApiError } from "@/lib/apiError";
 import { logLeadActivity } from "@/services/lead";
+import { leadDisplayName } from "@/types/lead";
 import type { ActivityType, Lead, LeadActivity } from "@/types/lead";
 
 const ACTIVITY_TYPES: {
@@ -82,7 +83,7 @@ export default function LogActivityDialog({
             Log activity
           </DialogTitle>
           <DialogDescription className="text-[12px] text-white/45 mt-0.5">
-            {lead ? `Record a touchpoint with ${lead.name}.` : ""}
+            {lead ? `Record a touchpoint with ${leadDisplayName(lead)}.` : ""}
           </DialogDescription>
         </DialogHeader>
 

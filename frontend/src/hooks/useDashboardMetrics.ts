@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { analyticsApi, type CallAnalyticsData, type FunnelData, type OverviewData } from "@/services/analytics";
+import { analyticsApi, type CallAnalyticsData, type FunnelData } from "@/services/analytics";
 
 export interface DashboardMetrics {
   callsMade: number;

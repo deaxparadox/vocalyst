@@ -77,7 +77,6 @@ export default function LinkedInAnalytics({ data }: Props) {
             </p>
           ) : (
             daily_trend.map((d) => {
-              const total = d.connections + d.messages + d.failed;
               return (
                 <div key={d.date} className="flex-1 flex flex-col items-center gap-1 min-w-0">
                   <div className="w-full flex items-end justify-center gap-0.5 h-full">

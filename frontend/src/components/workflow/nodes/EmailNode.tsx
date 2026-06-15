@@ -1,9 +1,9 @@
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Mail } from "lucide-react";
 import BaseNode from "./BaseNode";
 import type { NodeData } from "@/types/workflow";
 
-export default function EmailNode({ data, selected }: NodeProps<NodeData>) {
+export default function EmailNode({ data, selected }: NodeProps<Node<NodeData>>) {
   return (
     <>
       <Handle type="target" position={Position.Top} className="!bg-violet-400 !border-violet-600" />

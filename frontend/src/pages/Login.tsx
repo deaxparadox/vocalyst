@@ -106,7 +106,7 @@ export default function Login() {
         >
           Tellaigent is provided by{" "}
           <a
-            href="https://www.aifuturegroup.ai"
+            href="https://tellaigent.ai"
             target="_blank"
             rel="noopener noreferrer"
             className="text-white/35 hover:text-white/55 transition-colors underline underline-offset-2"
@@ -348,12 +348,12 @@ export default function Login() {
           <div className="mt-10 text-center text-[11px] text-white/18 leading-relaxed">
             Tellaigent is provided by AI Future Group Ltd.{" "}
             <a
-              href="https://www.aifuturegroup.ai"
+              href="https://tellaigent.ai"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-white/35 transition-colors underline underline-offset-2"
             >
-              www.aifuturegroup.ai
+              tellaigent.ai
             </a>
           </div>
         </div>

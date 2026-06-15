@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { CampaignMonitorPayload, MonitorExecution } from "@/types/monitor";
+import type { CampaignMonitorPayload } from "@/types/monitor";
 
 const NODE_COLORS: Record<string, string> = {
   EMAIL: "text-violet-300",

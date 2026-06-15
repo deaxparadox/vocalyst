@@ -1,9 +1,9 @@
-import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Clock } from "lucide-react";
 import BaseNode from "./BaseNode";
 import type { NodeData, WaitConfig } from "@/types/workflow";
 
-export default function WaitNode({ data, selected }: NodeProps<NodeData>) {
+export default function WaitNode({ data, selected }: NodeProps<Node<NodeData>>) {
   // Read from data.config first (live updates), fall back to legacy flat fields.
   const cfg = data.config as WaitConfig | undefined;
   const duration = cfg?.duration ?? (data.duration as number | undefined);

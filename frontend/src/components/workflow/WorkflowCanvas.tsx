@@ -52,7 +52,7 @@ const NODE_TYPES: NodeTypes = {
 interface WorkflowCanvasProps {
   nodes: Node<NodeData>[];
   edges: Edge[];
-  onNodesChange: OnNodesChange;
+  onNodesChange: OnNodesChange<Node<NodeData>>;
   onEdgesChange: OnEdgesChange;
   /** Owned by WorkflowBuilderInner — calls setEdges where state lives. */
   onConnect: (params: Connection) => void;

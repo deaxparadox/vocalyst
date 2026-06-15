@@ -26,7 +26,6 @@ const STEP_TEXT_COLORS = [
 
 export default function FunnelAnalytics({ data }: Props) {
   const { steps } = data;
-  const top = steps[0]?.count || 1;
 
   return (
     <div className="space-y-5">

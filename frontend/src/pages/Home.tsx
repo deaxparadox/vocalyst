@@ -121,12 +121,12 @@ export default function Home() {
         <span>AI Sales Automation Platform</span>
         <span className="text-white/15">·</span>
         <a
-          href="https://www.aifuturegroup.ai"
+          href="https://tellaigent.ai"
           target="_blank"
           rel="noopener noreferrer"
           className="text-blue-400/80 hover:text-blue-300 transition-colors font-medium"
         >
-          Visit AI Future Group →
+          Visit Tellaigent →
         </a>
       </div>
 
@@ -209,7 +209,7 @@ export default function Home() {
             Get Started Free →
           </Link>
           <a
-            href="https://www.aifuturegroup.ai"
+            href="https://tellaigent.ai"
             target="_blank"
             rel="noopener noreferrer"
             className="px-7 py-3.5 rounded-xl text-[14px] font-medium text-white/50 border border-white/[0.1] hover:border-white/20 hover:text-white/80 transition-all text-center hover:bg-white/[0.03]"
@@ -333,7 +333,7 @@ export default function Home() {
           <span className="text-[12px] text-white/18">
             Provided by{" "}
             <a
-              href="https://www.aifuturegroup.ai"
+              href="https://tellaigent.ai"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-white/35 transition-colors underline underline-offset-2"

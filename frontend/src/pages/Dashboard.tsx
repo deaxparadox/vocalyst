@@ -6,7 +6,6 @@ import {
   ChevronUp,
   Download,
   Loader2,
-  RefreshCw,
   Search,
 } from "lucide-react";
 

@@ -124,6 +124,20 @@ export function leadDisplayName(
 }
 
 // --------------------------------------------------------------------------
+// Activity log types
+// --------------------------------------------------------------------------
+
+export type ActivityType = "call" | "email" | "meeting" | "note";
+
+export interface LeadActivity {
+  id: string;
+  lead_id: string;
+  activity_type: ActivityType;
+  notes: string | null;
+  created_at: string;
+}
+
+// --------------------------------------------------------------------------
 // CSV import types (shared between lib/csvParser and lib/csv)
 // --------------------------------------------------------------------------
 

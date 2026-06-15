@@ -107,6 +107,21 @@ export async function deleteLead(leadId: string): Promise<void> {
 }
 
 // --------------------------------------------------------------------------
+// Activity log
+// --------------------------------------------------------------------------
+
+export async function logLeadActivity(
+  leadId: string,
+  payload: { activity_type: import("@/types/lead").ActivityType; notes: string | null }
+): Promise<import("@/types/lead").LeadActivity> {
+  const res = await api.post<import("@/types/lead").LeadActivity>(
+    `/leads/${leadId}/activities`,
+    payload
+  );
+  return res.data;
+}
+
+// --------------------------------------------------------------------------
 // CSV upload — client-side preview + commit (no new backend endpoints needed)
 // --------------------------------------------------------------------------
 

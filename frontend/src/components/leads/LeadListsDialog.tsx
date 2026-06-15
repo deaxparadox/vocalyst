@@ -587,7 +587,7 @@ function ListsView({
   renameValue: string;
   renameDescValue: string;
   deletingId: string | null;
-  createInputRef: React.RefObject<HTMLInputElement>;
+  createInputRef: React.RefObject<HTMLInputElement | null>;
   onNewNameChange: (v: string) => void;
   onNewDescChange: (v: string) => void;
   onCreateSubmit: (e: React.FormEvent) => void;
@@ -840,7 +840,7 @@ function ListRow({
 // ---------------------------------------------------------------------------
 
 function DetailView({
-  list,
+  list: _list,
   leads,
   total,
   loading,

@@ -411,7 +411,7 @@ function PickStep({
   onInputChange,
 }: {
   dragging: boolean;
-  inputRef: React.RefObject<HTMLInputElement>;
+  inputRef: React.RefObject<HTMLInputElement | null>;
   onDragOver: () => void;
   onDragLeave: () => void;
   onDrop: (e: React.DragEvent) => void;

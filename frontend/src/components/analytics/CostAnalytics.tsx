@@ -42,7 +42,6 @@ export default function CostAnalytics({ data }: Props) {
     : 0;
 
   const maxDailyCost = Math.max(...daily.map((d) => d.total_cost_usd), 1);
-  const maxDailyMeetings = Math.max(...daily.map((d) => d.meetings), 1);
 
   const orgCpm = cost_per_meeting_usd;
 

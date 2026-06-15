@@ -295,7 +295,7 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     # Must match the Authorized Redirect URI configured in Google Cloud Console.
-    GOOGLE_REDIRECT_URI: str = "https://api.aifuturegroup.co/auth/google/callback"
+    GOOGLE_REDIRECT_URI: str = "https://api.tellaigent.ai/auth/google/callback"
     # Fernet key for encrypting OAuth tokens at rest.
     # Generate: from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())
     TOKEN_ENCRYPTION_KEY: str = ""

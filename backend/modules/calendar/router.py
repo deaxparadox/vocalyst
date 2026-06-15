@@ -1,7 +1,7 @@
 """Google Calendar OAuth + management endpoints.
 
 Mounted at ``/auth/google`` (outside the /api/v1 prefix) to match the
-configured Google redirect URI: https://api.aifuturegroup.co/auth/google/callback
+configured Google redirect URI: https://api.tellaigent.ai/auth/google/callback
 
 Routes
 ------
