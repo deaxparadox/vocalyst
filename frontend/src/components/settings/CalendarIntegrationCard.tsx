@@ -5,6 +5,7 @@ import { useMe } from "@/store/me";
 import {
   getCalendarStatus,
   disconnectCalendar,
+  startGoogleOAuth,
   type CalendarIntegration,
 } from "@/services/calendar";
 import { toast } from "sonner";
@@ -41,18 +42,8 @@ export default function CalendarIntegrationCard() {
     if (!orgId) return;
     setLoading(true);
     try {
-      const apiBase = (import.meta.env.VITE_API_URL ?? "http://localhost:8001/api/v1")
-        .replace("/api/v1", "");
-      const token = localStorage.getItem("token") ?? "";
-
-      // Fetch the auth URL with the Authorization header, then redirect
-      const res = await fetch(
-        `${apiBase}/auth/google?org_id=${orgId}`,
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
-      if (!res.ok) throw new Error(`${res.status}`);
-      const { auth_url } = await res.json();
-      window.location.href = auth_url;
+      const authUrl = await startGoogleOAuth(orgId);
+      window.location.href = authUrl;
     } catch {
       toast.error("Failed to start Google Calendar connection.");
       setLoading(false);

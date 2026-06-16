@@ -81,6 +81,15 @@ class CampaignService:
                 else CAMPAIGN_STATUS_ACTIVE
             )
 
+        from modules.email_accounts.service import EmailAccountService
+
+        try:
+            EmailAccountService.validate_campaign_sender(
+                db, org_id=org_id, email_account_id=data.email_account_id
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
         campaign = Campaign(
             organization_id=org_id,
             name=data.name.strip(),
@@ -112,6 +121,7 @@ class CampaignService:
                 if data.pacing is not None
                 else None
             ),
+            email_account_id=data.email_account_id,
         )
         CampaignRepository.create(db, campaign)
         db.commit()
@@ -177,6 +187,7 @@ class CampaignService:
                     voicemail_config=r.voicemail_config,
                     calls_per_hour=r.calls_per_hour,
                     max_concurrent_calls=r.max_concurrent_calls,
+                    email_account_id=r.email_account_id,
                     created_at=r.created_at,
                     updated_at=r.updated_at,
                     playbook_name=pb_names.get(r.playbook_id),
@@ -232,6 +243,18 @@ class CampaignService:
             if not is_valid_status(fields["status"]):
                 raise HTTPException(400, f"invalid status '{fields['status']}'")
             campaign.status = fields["status"]
+        if "email_account_id" in fields:
+            from modules.email_accounts.service import EmailAccountService
+
+            try:
+                EmailAccountService.validate_campaign_sender(
+                    db,
+                    org_id=org_id,
+                    email_account_id=fields["email_account_id"],
+                )
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            campaign.email_account_id = fields["email_account_id"]
 
         db.commit()
         db.refresh(campaign)
@@ -246,6 +269,31 @@ class CampaignService:
             raise HTTPException(404, "campaign not found")
         CampaignRepository.delete(db, campaign)
         db.commit()
+
+    @staticmethod
+    def set_sender(
+        db: Session,
+        org_id: uuid.UUID,
+        campaign_id: uuid.UUID,
+        email_account_id: uuid.UUID | None,
+    ) -> CampaignOut:
+        campaign = CampaignRepository.get(db, org_id, campaign_id)
+        if campaign is None:
+            raise HTTPException(404, "campaign not found")
+
+        from modules.email_accounts.service import EmailAccountService
+
+        try:
+            EmailAccountService.validate_campaign_sender(
+                db, org_id=org_id, email_account_id=email_account_id
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+        campaign.email_account_id = email_account_id
+        db.commit()
+        db.refresh(campaign)
+        return CampaignService._enrich(db, [campaign])[0]
 
     # ------------------------------------------------------------------ #
     # Voicemail recording management

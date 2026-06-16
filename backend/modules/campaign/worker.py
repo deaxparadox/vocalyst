@@ -147,6 +147,7 @@ def _campaign_dial_context(
         # can send the confirmation email and check availability per lead.
         "lead_email": lead.get("email") or "",
         "timezone": lead.get("timezone") or campaign.timezone or "UTC",
+        "email_account_id": getattr(campaign, "email_account_id", None),
     }
 
 
@@ -283,6 +284,8 @@ def _dial_extra_context(dial: dict) -> dict:
         extra_ctx["lead_email"] = dial["lead_email"]
     if dial.get("timezone"):
         extra_ctx["timezone"] = dial["timezone"]
+    if dial.get("email_account_id"):
+        extra_ctx["email_account_id"] = str(dial["email_account_id"])
     return extra_ctx
 
 

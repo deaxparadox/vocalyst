@@ -43,6 +43,7 @@ from modules.campaign.schema import (
     WorkflowVersionSummary,
 )
 from modules.campaign.scheduler import CampaignScheduler
+from modules.email_accounts.schema import CampaignSenderUpdate
 from modules.campaign.scheduler_diagnostics import scheduler_status
 from modules.campaign.service import CampaignService
 from modules.campaign.workflow_service import WorkflowService
@@ -931,6 +932,21 @@ async def restore_workflow_version(
 # ---------------------------------------------------------------------------
 # Single campaign (dynamic id — declared last)
 # ---------------------------------------------------------------------------
+
+
+@router.patch("/{campaign_id}/sender", response_model=CampaignOut)
+async def set_campaign_sender(
+    campaign_id: uuid.UUID,
+    data: CampaignSenderUpdate,
+    db: Session = Depends(get_db),
+    tenant=Depends(requires(Role.OWNER, Role.ADMIN, Role.AGENT)),
+):
+    return CampaignService.set_sender(
+        db,
+        _org_uuid(tenant),
+        campaign_id,
+        data.email_account_id,
+    )
 
 
 @router.get("/{campaign_id}", response_model=CampaignOut)

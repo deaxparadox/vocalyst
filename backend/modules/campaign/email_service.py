@@ -144,6 +144,7 @@ class EmailService:
         lead: dict,
         lead_id: uuid.UUID | None = None,
         org_id: uuid.UUID | None = None,
+        email_account_id: uuid.UUID | None = None,
     ) -> dict:
         """Render templates, send the email, and log the outcome.
 
@@ -154,7 +155,7 @@ class EmailService:
         graph executor can record them in ``node_outputs`` and decide
         whether to continue.
         """
-        from common.email.mailer import send_email as _smtp_send
+        from modules.email_accounts.service import EmailAccountService
 
         subject = EmailService.render_template(subject_template, lead)
         body = EmailService.render_template(body_template, lead)
@@ -165,13 +166,24 @@ class EmailService:
         sent_at: str | None = None
 
         try:
-            result_meta = _smtp_send(to=to, subject=subject, text_body=body)
+            if org_id is not None:
+                sent_result = EmailAccountService.send_via_sender(
+                    db,
+                    org_id=org_id,
+                    email_account_id=email_account_id,
+                    to=to,
+                    subject=subject,
+                    text_body=body,
+                )
+            else:
+                from modules.email_accounts.providers.factory import smtp_fallback
+
+                sent_result = smtp_fallback().send_email(
+                    to=to, subject=subject, text_body=body
+                )
             sent = True
             sent_at = datetime.now(timezone.utc).isoformat()
-            # _smtp_send now returns {"message_id": "<...>"} — capture it so the
-            # CONDITION/EMAIL_REPLIED handler can search IMAP by In-Reply-To header.
-            if isinstance(result_meta, dict):
-                message_id = result_meta.get("message_id")
+            message_id = sent_result.message_id
             log.info(
                 "campaign.email.sent_with_tracking",
                 to=to,

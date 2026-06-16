@@ -93,6 +93,7 @@ class EmailNodeHandler(BaseNodeHandler):
         # an older code path that did not include campaign_id.
         # ------------------------------------------------------------------ #
         org_id: uuid.UUID | None = None
+        email_account_id: uuid.UUID | None = None
         try:
             from modules.campaign.model import Campaign
             from modules.campaign.workflow_model import Workflow
@@ -102,6 +103,7 @@ class EmailNodeHandler(BaseNodeHandler):
                 campaign = db.get(Campaign, workflow.campaign_id)
                 if campaign is not None:
                     org_id = campaign.organization_id
+                    email_account_id = campaign.email_account_id
         except Exception:
             pass  # Non-critical — activity is simply not org-scoped.
 
@@ -123,6 +125,7 @@ class EmailNodeHandler(BaseNodeHandler):
             lead=lead,
             lead_id=lead_id,
             org_id=org_id,
+            email_account_id=email_account_id,
         )
 
         if result["sent"]:

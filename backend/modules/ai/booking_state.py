@@ -50,6 +50,7 @@ class BookingState:
     lead_email: str = ""
     lead_name: str = ""
     org_id: str = ""
+    email_account_id: str = ""
     call_id: str = ""
 
     # What the lead said when asked for a time

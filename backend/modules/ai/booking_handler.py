@@ -214,6 +214,7 @@ class BookingHandler:
         lead_name: str,
         timezone: str = "UTC",
         duration_minutes: int = 30,
+        email_account_id: Optional[uuid.UUID] = None,
     ) -> BookingTurnResult:
         if not org_id:
             return BookingTurnResult()
@@ -227,6 +228,8 @@ class BookingHandler:
             state.lead_name = lead_name
         if not state.org_id:
             state.org_id = str(org_id)
+        if not state.email_account_id and email_account_id:
+            state.email_account_id = str(email_account_id)
         state.call_id = call_id
         state.timezone = timezone or state.timezone or "UTC"
         state.duration_minutes = duration_minutes
@@ -980,22 +983,55 @@ class BookingHandler:
 
     async def _send_confirmation(self, state: BookingState, event) -> None:
         from common.email.meeting_confirmation import send_meeting_confirmation
+        from database.session import SessionLocal
 
         start = _parse_dt(event.start_iso) if event.start_iso else None
         meet_link = event.meet_link or event.html_link
 
+        org_uuid: uuid.UUID | None = None
+        account_uuid: uuid.UUID | None = None
+        organizer_name = "Our Team"
+        if state.org_id:
+            try:
+                org_uuid = uuid.UUID(state.org_id)
+            except ValueError:
+                pass
+        if state.email_account_id:
+            try:
+                account_uuid = uuid.UUID(state.email_account_id)
+            except ValueError:
+                pass
+
+        db = SessionLocal()
+        try:
+            if org_uuid and account_uuid:
+                from modules.email_accounts.service import EmailAccountService
+
+                account = EmailAccountService.get_account(db, org_uuid, account_uuid)
+                if account is not None:
+                    organizer_name = account.display_name or account.email.split("@")[0]
+        finally:
+            db.close()
+
         # Email to the lead
         if state.lead_email and _is_valid_email(state.lead_email):
             try:
-                await send_meeting_confirmation(
-                    to_email=state.lead_email,
-                    to_name=state.lead_name,
-                    slot=start,
-                    meet_link=meet_link,
-                    organizer_name="Our Team",
-                    timezone=state.timezone,
-                    duration_minutes=state.duration_minutes,
-                )
+                db = SessionLocal()
+                try:
+                    await send_meeting_confirmation(
+                        to_email=state.lead_email,
+                        to_name=state.lead_name,
+                        slot=start,
+                        meet_link=meet_link,
+                        organizer_name=organizer_name,
+                        timezone=state.timezone,
+                        duration_minutes=state.duration_minutes,
+                        org_id=org_uuid,
+                        email_account_id=account_uuid,
+                        db=db,
+                    )
+                finally:
+                    db.close()
                 log.info(
                     "booking.LEAD_INVITE_SENT",
                     call_id=state.call_id,
@@ -1035,15 +1071,22 @@ class BookingHandler:
 
         if organizer_email and organizer_email != state.lead_email:
             try:
-                await send_meeting_confirmation(
-                    to_email=organizer_email,
-                    to_name="Team",
-                    slot=start,
-                    meet_link=meet_link,
-                    organizer_name="Tellaigent  AI",
-                    timezone=state.timezone,
-                    duration_minutes=state.duration_minutes,
-                )
+                db = SessionLocal()
+                try:
+                    await send_meeting_confirmation(
+                        to_email=organizer_email,
+                        to_name="Team",
+                        slot=start,
+                        meet_link=meet_link,
+                        organizer_name=organizer_name,
+                        timezone=state.timezone,
+                        duration_minutes=state.duration_minutes,
+                        org_id=org_uuid,
+                        email_account_id=account_uuid,
+                        db=db,
+                    )
+                finally:
+                    db.close()
                 log.info(
                     "booking.ORGANIZER_INVITE_SENT",
                     call_id=state.call_id,

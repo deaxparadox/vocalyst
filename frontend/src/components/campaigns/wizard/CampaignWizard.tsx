@@ -229,6 +229,7 @@ export default function CampaignWizard({ onClose, onCreated }: Props) {
         name: draft.name.trim(),
         playbook_id: inferCampaignPlaybookId(draft.workflow_nodes),
         lead_list_id: draft.lead_list_id,
+        email_account_id: draft.email_account_id,
         schedule: {
           start_immediately: draft.start_immediately,
           date: draft.scheduled_date,

@@ -1,5 +1,11 @@
 # =============================================================================
-# Aifficient — Production Docker Compose
+# Aifficient — Production Docker Compose (all-in-one stack)
+# =============================================================================
+# NOTE: The tellaigent.ai EC2 host uses a different layout:
+#   - backend/docker-compose.yml  → postgres (20190), redis (20193), celery
+#   - host uvicorn on :8000       → API (nginx → api.tellaigent.ai)
+#   - vite on :20198              → frontend (nginx → tellaigent.ai)
+# Do NOT run this file on that server unless migrating to the all-in-one stack.
 # =============================================================================
 # Prerequisites:
 #   1. Copy backend/.env.example to backend/.env and fill every value.
@@ -43,16 +49,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     env_file: backend/.env
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-aifficient}
-      POSTGRES_USER: ${POSTGRES_USER:-aifficient}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - internal
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aifficient} -d ${POSTGRES_DB:-aifficient}"]
+      # Use container env vars ($$ escapes compose interpolation).
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -111,6 +114,9 @@ services:
       ENV: production
       LOG_JSON: "true"
       ENABLE_METRICS: "true"
+      # Docker network overrides (backend/.env uses localhost:20190 for bare-metal).
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-admin}:${POSTGRES_PASSWORD:-password}@postgres:5432/${POSTGRES_DB:-aifficient}
+      REDIS_URL: redis://redis:6379/0
     volumes:
       - voicemail_uploads:/app/uploads/voicemail
     depends_on:

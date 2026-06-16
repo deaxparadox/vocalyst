@@ -7,6 +7,7 @@ Uses the existing SMTP mailer (``common.email.mailer``).
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -170,8 +171,13 @@ async def send_meeting_confirmation(
     organizer_name: str,
     timezone: str = "UTC",
     duration_minutes: int = 30,
+    org_id: uuid.UUID | None = None,
+    email_account_id: uuid.UUID | None = None,
+    db=None,
 ) -> None:
-    """Send the HTML confirmation email via the existing SMTP mailer."""
+    """Send the HTML confirmation email via customer mailbox or SMTP fallback."""
+    import uuid as _uuid
+
     if not to_email:
         log.warning("meeting_confirmation.no_email")
         return
@@ -182,18 +188,31 @@ async def send_meeting_confirmation(
 
     try:
         import asyncio as _asyncio
-        from common.email.mailer import send_email
 
-        # Use the sync send_email (raises on failure) inside to_thread so the
-        # actual SMTP connection runs off the event loop without the
-        # double-daemon-thread issue of send_email_async.
-        await _asyncio.to_thread(
-            send_email,
-            to=to_email,
-            subject="Meeting Confirmed — Calendar Invitation Sent",
-            html_body=html,
-            text_body=text,
-        )
+        def _send_sync() -> None:
+            if org_id is not None and db is not None:
+                from modules.email_accounts.service import EmailAccountService
+
+                EmailAccountService.send_via_sender(
+                    db,
+                    org_id=org_id,
+                    email_account_id=email_account_id,
+                    to=to_email,
+                    subject="Meeting Confirmed — Calendar Invitation Sent",
+                    html_body=html,
+                    text_body=text,
+                )
+            else:
+                from common.email.mailer import send_email
+
+                send_email(
+                    to=to_email,
+                    subject="Meeting Confirmed — Calendar Invitation Sent",
+                    html_body=html,
+                    text_body=text,
+                )
+
+        await _asyncio.to_thread(_send_sync)
         log.info("meeting_confirmation.sent", to_email=to_email, slot=slot_display)
     except Exception as exc:
         log.warning("meeting_confirmation.send_failed", to_email=to_email, error=str(exc))

@@ -256,6 +256,15 @@ class ConversationOrchestrator:
     def stats(self) -> OrchestratorStats:
         return self._stats
 
+    def _parse_email_account_id(self) -> uuid.UUID | None:
+        raw = self._extra_context.get("email_account_id")
+        if not raw:
+            return None
+        try:
+            return uuid.UUID(str(raw))
+        except (ValueError, TypeError):
+            return None
+
     @property
     def room(self) -> str:
         return self._room
@@ -879,6 +888,7 @@ class ConversationOrchestrator:
                         settings.CALENDAR_DEFAULT_DURATION_MINUTES,
                     )
                 ),
+                email_account_id=self._parse_email_account_id(),
             )
             if booking_result.meeting_booked:
                 await self._set_meeting_status(MEETING_STATUS_BOOKED, reason="booked")

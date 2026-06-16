@@ -4,6 +4,7 @@ export interface WizardDraft {
   // Step 1
   name: string;
   timezone: string;
+  email_account_id: string | null;
 
   // Step 2
   lead_list_id: string | null;
@@ -32,6 +33,7 @@ export function defaultDraft(): WizardDraft {
   return {
     name: "",
     timezone: tz,
+    email_account_id: null,
     lead_list_id: null,
     lead_list_name: null,
     lead_count: null,

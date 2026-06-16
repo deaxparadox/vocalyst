@@ -13,6 +13,7 @@ import ProfileCard from "@/components/settings/ProfileCard";
 import AppearanceCard from "@/components/settings/AppearanceCard";
 import SecurityCard from "@/components/settings/SecurityCard";
 import CalendarIntegrationCard from "@/components/settings/CalendarIntegrationCard";
+import ConnectedAccountsCard from "@/components/settings/ConnectedAccountsCard";
 import { canManageMembers, useMe } from "@/store/me";
 
 export default function Settings() {
@@ -101,8 +102,9 @@ export default function Settings() {
           </TabsContent>
 
           {admin && (
-            <TabsContent value="integrations" className="mt-6">
+            <TabsContent value="integrations" className="mt-6 space-y-8">
               <CalendarIntegrationCard />
+              <ConnectedAccountsCard />
             </TabsContent>
           )}
         </Tabs>

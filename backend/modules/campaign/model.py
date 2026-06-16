@@ -118,3 +118,10 @@ class Campaign(BaseModel):
         Integer,
         nullable=True,
     )
+
+    # Connected mailbox used for outbound email (campaign nodes + booking invites).
+    email_account_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("email_accounts.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )

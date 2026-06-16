@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Megaphone,
   Users,
@@ -10,6 +11,7 @@ import {
   Workflow,
 } from "lucide-react";
 import type { WizardDraft } from "../types";
+import { listEmailAccounts, type EmailAccount } from "@/services/emailAccounts";
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -84,6 +86,19 @@ interface Props {
 }
 
 export default function ReviewLaunchStep({ draft }: Props) {
+  const [accounts, setAccounts] = useState<EmailAccount[]>([]);
+
+  useEffect(() => {
+    listEmailAccounts()
+      .then(setAccounts)
+      .catch(() => setAccounts([]));
+  }, []);
+
+  const senderLabel = draft.email_account_id
+    ? accounts.find((a) => a.id === draft.email_account_id)?.email ??
+      draft.email_account_id
+    : "Default (platform SMTP)";
+
   const scheduleStr = draft.start_immediately
     ? "Immediately on launch"
     : [draft.scheduled_date, draft.scheduled_time].filter(Boolean).join(" at ") || "Not configured";
@@ -115,6 +130,7 @@ export default function ReviewLaunchStep({ draft }: Props) {
           <Globe size={10} className="text-white/20" />
           <span className="text-[11px] text-white/35">{draft.timezone}</span>
         </div>
+        <Field label="Sender" value={senderLabel} />
       </ReviewCard>
 
       {/* Lead list */}

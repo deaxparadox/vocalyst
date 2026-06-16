@@ -50,6 +50,7 @@ export type Campaign = {
   prompt_template?: string;
   playbook_id?: string | null;
   lead_list_id?: string | null;
+  email_account_id?: string | null;
   scheduled_at?: string | null;
   timezone?: string | null;
   business_hours?: BusinessHours | null;
@@ -64,6 +65,7 @@ export type CampaignOut = {
   status: CampaignStatus | string;
   playbook_id: string | null;
   lead_list_id: string | null;
+  email_account_id: string | null;
   scheduled_at: string | null;
   timezone: string | null;
   business_hours: BusinessHours | null;
@@ -116,6 +118,7 @@ export type CampaignDraft = {
     start_immediately: boolean;
   };
   business_hours: BusinessHours;
+  email_account_id: string | null;
 };
 
 export type CampaignCreateInput = CampaignDraft & {

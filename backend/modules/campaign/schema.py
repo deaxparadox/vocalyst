@@ -110,6 +110,7 @@ class CreateCampaign(BaseModel):
     # When true the service flips status to ``scheduled``/``active`` based on
     # the schedule instead of leaving the campaign as a ``draft``.
     launch: bool = False
+    email_account_id: uuid.UUID | None = None
 
 
 class UpdateCampaign(BaseModel):
@@ -122,6 +123,7 @@ class UpdateCampaign(BaseModel):
     pacing: CampaignPacing | None = None
     voicemail_config: CampaignVoicemailConfig | None = None
     status: str | None = None
+    email_account_id: uuid.UUID | None = None
 
     @field_validator("status")
     @classmethod
@@ -157,6 +159,7 @@ class CampaignOut(BaseModel):
     voicemail_config: dict | None = None
     calls_per_hour: int | None = None
     max_concurrent_calls: int | None = None
+    email_account_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
 

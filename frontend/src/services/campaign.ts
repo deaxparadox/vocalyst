@@ -55,6 +55,7 @@ function toApiPayload(input: CampaignDraft) {
     name: input.name.trim(),
     playbook_id: input.playbook_id,
     lead_list_id: input.lead_list_id,
+    email_account_id: input.email_account_id ?? null,
     schedule: {
       start_immediately: input.schedule.start_immediately,
       date: input.schedule.date,
@@ -249,6 +250,7 @@ export function campaignToDraft(c: CampaignOut): CampaignDraft {
     name: c.name,
     playbook_id: c.playbook_id,
     lead_list_id: c.lead_list_id,
+    email_account_id: c.email_account_id ?? null,
     schedule: {
       date: sched.date,
       time: sched.time,

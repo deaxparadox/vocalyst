@@ -296,6 +296,10 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     # Must match the Authorized Redirect URI configured in Google Cloud Console.
     GOOGLE_REDIRECT_URI: str = "https://api.tellaigent.ai/auth/google/callback"
+    # Gmail send OAuth (customer-owned email) — separate redirect from calendar.
+    GOOGLE_EMAIL_REDIRECT_URI: str = (
+        "https://api.tellaigent.ai/auth/google/email/callback"
+    )
     # Fernet key for encrypting OAuth tokens at rest.
     # Generate: from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())
     TOKEN_ENCRYPTION_KEY: str = ""
