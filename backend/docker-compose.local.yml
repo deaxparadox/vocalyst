@@ -1,0 +1,130 @@
+# =============================================================================
+# Fully-isolated LOCAL development stack
+# =============================================================================
+# Self-contained Postgres, Redis, LiveKit (dev), Celery worker + beat that run
+# entirely on your machine with NO connection to remote/AWS infrastructure.
+#
+# Host ports are deliberately offset (5xxxx / 17xxx) so they do NOT collide
+# with the Cursor port-forwards to the remote environment (20190/20193/7880).
+#
+# Usage (from backend/):
+#   docker compose -f docker-compose.local.yml up -d
+#   docker compose -f docker-compose.local.yml ps
+#   docker compose -f docker-compose.local.yml down
+#
+# The host-run FastAPI/uvicorn process talks to these via localhost:<host-port>
+# (see .env.local). The containerised Celery services talk to Postgres/Redis via
+# the internal service names (postgres:5432 / redis:6379) using the `environment`
+# overrides below, which take precedence over values in .env.local.
+# =============================================================================
+
+name: aifficient-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: aifficient_local_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-aifficient}
+      POSTGRES_USER: ${POSTGRES_USER:-aifficient}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdevpassword}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - aifficient_local_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aifficient} -d ${POSTGRES_DB:-aifficient}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: aifficient_local_redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:56379:6379"
+    volumes:
+      - aifficient_local_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: aifficient_local_livekit
+    restart: unless-stopped
+    command: --dev --bind 0.0.0.0
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-devkey}: ${LIVEKIT_API_SECRET:-secret_change_me_at_least_32_chars_long}"
+    ports:
+      - "127.0.0.1:17880:7880"
+      - "127.0.0.1:17881:7881"
+      - "127.0.0.1:17882:7882/udp"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:7880"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  celery-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aifficient_local_celery_worker
+    restart: unless-stopped
+    command: >
+      celery -A modules.campaign.celery_app:celery_app worker
+      -l info -Q celery --concurrency=2 -n local-worker@%h
+    env_file:
+      - .env.local
+    # Containers reach the DB/broker via service names, NOT localhost.
+    # `environment` overrides any matching keys from env_file.
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-aifficient}:${POSTGRES_PASSWORD:-localdevpassword}@postgres:5432/${POSTGRES_DB:-aifficient}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      # Reach the host-run FastAPI from inside the container.
+      INTERNAL_API_BASE_URL: http://host.docker.internal:8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+
+  celery-beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: aifficient_local_celery_beat
+    restart: unless-stopped
+    command: >
+      celery -A modules.campaign.celery_app:celery_app beat
+      -l info --scheduler celery.beat:PersistentScheduler
+    env_file:
+      - .env.local
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-aifficient}:${POSTGRES_PASSWORD:-localdevpassword}@postgres:5432/${POSTGRES_DB:-aifficient}
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      INTERNAL_API_BASE_URL: http://host.docker.internal:8000
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+      celery-worker:
+        condition: service_started
+
+volumes:
+  aifficient_local_pgdata:
+  aifficient_local_redisdata:

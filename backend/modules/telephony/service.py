@@ -572,7 +572,7 @@ class TelephonyService:
                 room=room_name,
                 to=to_number,
             )
-            await asyncio.to_thread(
+            row = await asyncio.to_thread(
                 self._apply_status_update,
                 telephony_call_id=telephony_call_id,
                 status=CALL_STATUS_FAILED,
@@ -582,6 +582,10 @@ class TelephonyService:
                 extra_merge={"dial_mode": "livekit_sip"},
             )
             await self._registry.stop(room_name, wait=False)
+            # Reconcile the terminal outcome back onto a linked campaign
+            # execution. The LiveKit-SIP path has no Twilio status webhook,
+            # so this is the only place the campaign graph can advance.
+            await self._reconcile_campaign_execution(row, CALL_STATUS_FAILED)
             return
 
         if not result.answered:
@@ -609,7 +613,7 @@ class TelephonyService:
                     )
 
             status, code = _sip_status_to_call_status(result.sip_status_code)
-            await asyncio.to_thread(
+            row = await asyncio.to_thread(
                 self._apply_status_update,
                 telephony_call_id=telephony_call_id,
                 status=status,
@@ -636,6 +640,9 @@ class TelephonyService:
                 status=status,
                 sip_status=result.sip_status_code,
             )
+            # Reconcile so the retry engine / campaign graph reacts to a
+            # busy / no-answer / failed outcome (no Twilio webhook here).
+            await self._reconcile_campaign_execution(row, status)
             return
 
         answered_at = datetime.utcnow()
@@ -769,7 +776,7 @@ class TelephonyService:
                 )
 
         duration = max(0, int((datetime.utcnow() - answered_at).total_seconds()))
-        await asyncio.to_thread(
+        row = await asyncio.to_thread(
             self._apply_status_update,
             telephony_call_id=telephony_call_id,
             status=CALL_STATUS_COMPLETED,
@@ -792,6 +799,11 @@ class TelephonyService:
             room=room_name,
             duration_seconds=duration,
         )
+        # Reconcile the completed call back onto its campaign execution so the
+        # graph advances (CALL → WAIT → CALL …). The LiveKit-SIP path has no
+        # Twilio status webhook, so without this the execution stays stuck on
+        # the CALL node and later steps never run.
+        await self._reconcile_campaign_execution(row, CALL_STATUS_COMPLETED)
 
     async def _fallback_livekit_sip_to_twilio(
         self,

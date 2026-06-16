@@ -1,6 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MailWarning,
+  XCircle,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -31,15 +37,63 @@ import {
   transferOwnership,
 } from "@/services/organization";
 import { listMembers, type Member } from "@/services/members";
+import {
+  getEmailSettings,
+  saveEmailSettings,
+  verifyEmail,
+  getVerificationStatus,
+  type VerificationStatus,
+} from "@/services/organizationEmail";
 import { useAuth } from "@/store/auth";
 import { useMe, canManageMembers, isOwner } from "@/store/me";
+
+function EmailStatusBadge({ status }: { status: VerificationStatus }) {
+  const map: Record<
+    VerificationStatus,
+    { label: string; className: string; icon: ReactNode }
+  > = {
+    verified: {
+      label: "Verified",
+      className: "text-emerald-400 bg-emerald-500/[0.08] border-emerald-500/20",
+      icon: <CheckCircle2 className="w-3 h-3" />,
+    },
+    pending: {
+      label: "Pending",
+      className: "text-amber-400 bg-amber-500/[0.08] border-amber-500/20",
+      icon: <Clock className="w-3 h-3" />,
+    },
+    failed: {
+      label: "Failed",
+      className: "text-red-400 bg-red-500/[0.08] border-red-500/20",
+      icon: <XCircle className="w-3 h-3" />,
+    },
+    not_verified: {
+      label: "Not Verified",
+      className: "text-white/50 bg-white/[0.05] border-white/[0.1]",
+      icon: <MailWarning className="w-3 h-3" />,
+    },
+  };
+  const s = map[status] ?? map.not_verified;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium ${s.className}`}
+    >
+      {s.icon}
+      {s.label}
+    </span>
+  );
+}
 
 export default function OrganizationCard() {
   const nav = useNavigate();
   const me = useMe((s) => s.data);
+  const meLoading = useMe((s) => s.loading);
   const loadMe = useMe((s) => s.load);
   const logout = useAuth((s) => s.logout);
   const resetMe = useMe((s) => s.reset);
+  const token =
+    useAuth((s) => s.token) ??
+    (typeof window !== "undefined" ? localStorage.getItem("token") : null);
 
   const canManage = canManageMembers(me?.role);
   const owner = isOwner(me?.role);
@@ -53,6 +107,16 @@ export default function OrganizationCard() {
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
 
+  const [senderName, setSenderName] = useState("");
+  const [senderEmail, setSenderEmail] = useState("");
+  const [emailStatus, setEmailStatus] =
+    useState<VerificationStatus>("not_verified");
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [emailLoading, setEmailLoading] = useState(true);
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailVerifying, setEmailVerifying] = useState(false);
+  const [emailChecking, setEmailChecking] = useState(false);
+
   useEffect(() => {
     getOrganization()
       .then((org) => setName(org.name))
@@ -65,6 +129,41 @@ export default function OrganizationCard() {
       .then(setMembers)
       .catch(() => {});
   }, [owner]);
+
+  useEffect(() => {
+    if (meLoading || !canManage) {
+      setEmailLoading(false);
+      return;
+    }
+    if (!token) {
+      setEmailLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setEmailLoading(true);
+
+    getEmailSettings()
+      .then((s) => {
+        if (cancelled) return;
+        if (s) {
+          setSenderName(s.sender_name ?? "");
+          setSenderEmail(s.sender_email ?? "");
+          setEmailStatus(s.verification_status);
+          setVerificationError(s.verification_error);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Failed to load email settings");
+      })
+      .finally(() => {
+        if (!cancelled) setEmailLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, meLoading, canManage]);
 
   const transferCandidates = members.filter(
     (m) => m.membership_id !== me?.membership_id && m.role !== "owner"
@@ -82,6 +181,54 @@ export default function OrganizationCard() {
       toast.error(err?.response?.data?.detail ?? "Failed to rename");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveEmail() {
+    if (!senderName.trim() || !senderEmail.trim()) {
+      toast.error("Sender name and email are required");
+      return;
+    }
+    setEmailSaving(true);
+    try {
+      const s = await saveEmailSettings(senderName.trim(), senderEmail.trim());
+      setEmailStatus(s.verification_status);
+      setVerificationError(s.verification_error);
+      toast.success("Email settings saved");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to save");
+    } finally {
+      setEmailSaving(false);
+    }
+  }
+
+  async function verifySenderEmail() {
+    setEmailVerifying(true);
+    try {
+      const r = await verifyEmail();
+      setEmailStatus(r.verification_status);
+      setVerificationError(r.verification_error);
+      toast.success(
+        "Verification email sent. Check the inbox for the sender address."
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to start verification");
+    } finally {
+      setEmailVerifying(false);
+    }
+  }
+
+  async function refreshEmailStatus() {
+    setEmailChecking(true);
+    try {
+      const r = await getVerificationStatus();
+      setEmailStatus(r.verification_status);
+      setVerificationError(r.verification_error);
+      if (r.verified) toast.success("Sender email is verified");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to check status");
+    } finally {
+      setEmailChecking(false);
     }
   }
 
@@ -157,6 +304,103 @@ export default function OrganizationCard() {
               {saving ? <Loader2 size={14} className="animate-spin" /> : "Save"}
             </Button>
           </div>
+        </div>
+      </section>
+
+      <section
+        id="org-email-settings"
+        className="space-y-5 pt-6 border-t border-white/5"
+      >
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-[15px] font-medium text-white">
+              Email Settings
+            </h2>
+            <EmailStatusBadge status={emailStatus} />
+          </div>
+          <p className="text-[12px] text-white/40 mt-0.5">
+            Set the sender identity used as the From address for campaign,
+            meeting, and AI-reply emails. Verify with AWS SES before sending.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="sender-name" className="text-[12px] text-white/60">
+            Sender Name
+          </Label>
+          <Input
+            id="sender-name"
+            value={senderName}
+            onChange={(e) => setSenderName(e.target.value)}
+            placeholder="Nolimit Gaming"
+            className="bg-white/[0.03] border-white/[0.08]"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="sender-email" className="text-[12px] text-white/60">
+            Sender Email
+          </Label>
+          <Input
+            id="sender-email"
+            type="email"
+            value={senderEmail}
+            onChange={(e) => setSenderEmail(e.target.value)}
+            placeholder="info@nolimitgaming.bet"
+            className="bg-white/[0.03] border-white/[0.08]"
+          />
+          <p className="text-[11px] text-white/35">
+            Emails will be sent as: {senderName || "Sender Name"} &lt;
+            {senderEmail || "email@domain.com"}&gt;
+          </p>
+        </div>
+
+        {verificationError && emailStatus === "failed" && (
+          <p className="text-[11px] text-red-400/80 break-words">
+            {verificationError}
+          </p>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={saveEmail}
+            disabled={emailSaving || emailLoading}
+            className="bg-violet-600 hover:bg-violet-500 shrink-0"
+          >
+            {emailSaving ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              "Save"
+            )}
+          </Button>
+          <Button
+            onClick={verifySenderEmail}
+            disabled={
+              emailVerifying || !senderEmail.trim() || emailStatus === "verified"
+            }
+            variant="outline"
+            className="border-white/[0.08] shrink-0"
+          >
+            {emailVerifying ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              "Verify Email"
+            )}
+          </Button>
+          {(emailStatus === "pending" || emailStatus === "failed") && (
+            <Button
+              onClick={refreshEmailStatus}
+              disabled={emailChecking}
+              variant="ghost"
+              className="text-white/60 hover:text-white shrink-0"
+            >
+              {emailChecking ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                "Check status"
+              )}
+            </Button>
+          )}
         </div>
       </section>
 

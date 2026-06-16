@@ -32,6 +32,7 @@ from modules.calendar.router import api_router as calendar_api_router
 from modules.calendar.router import auth_router as calendar_auth_router
 from modules.email_accounts.router import api_router as email_accounts_api_router
 from modules.email_accounts.router import auth_router as email_auth_router
+from modules.organization_email.router import router as organization_email_router
 
 
 @asynccontextmanager
@@ -149,6 +150,7 @@ for r in (
     inbound_email_router,
     calendar_api_router,
     email_accounts_api_router,
+    organization_email_router,
 ):
     app.include_router(r, prefix=settings.API_PREFIX)
 

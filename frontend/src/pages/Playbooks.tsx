@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   Building2,
@@ -27,6 +27,7 @@ import {
   archivePlaybook,
   createPlaybook,
   duplicatePlaybook,
+  flushPlaybookUpdate,
   getPlaybook,
   listPlaybooks,
   publishPlaybook,
@@ -34,6 +35,7 @@ import {
   type PlaybookDetail,
   type PlaybookFramework,
   type PlaybookSummary,
+  type UpdatePlaybookInput,
 } from "@/services/playbook";
 import { listPersonas, type Persona } from "@/services/ai";
 import PlaybookFieldEditor from "@/components/playbooks/PlaybookFieldEditor";
@@ -80,6 +82,60 @@ function applyFrameworkChange(
   return { ...detail, framework: newFramework };
 }
 
+// ── Autosave plumbing ────────────────────────────────────────────────────────
+const AUTOSAVE_DEBOUNCE_MS = 1500;
+
+type SaveStatus = "idle" | "unsaved" | "saving" | "saved" | "error";
+
+const draftKey = (id: string) => `playbook_draft_${id}`;
+
+/** The exact payload sent to PATCH /playbooks/{id}. Shared by manual + autosave. */
+function buildUpdatePayload(detail: PlaybookDetail): UpdatePlaybookInput {
+  return {
+    name: detail.name,
+    description: detail.description ?? undefined,
+    framework: detail.framework,
+    persona_name: detail.persona_name,
+    agent_name: detail.agent_name ?? undefined,
+    system_prompt: detail.system_prompt ?? undefined,
+    opening_line: detail.opening_line ?? undefined,
+    default_objective: detail.default_objective ?? undefined,
+    voice_provider: detail.voice_provider ?? undefined,
+    voice_id: detail.voice_id,
+    voice_name: detail.voice_name,
+    voice_gender: detail.voice_gender,
+    voice_accent: detail.voice_accent,
+    voice_language: detail.voice_language,
+    company_name: detail.company_name ?? undefined,
+    company_intro: detail.company_intro ?? undefined,
+    company_description: detail.company_description ?? undefined,
+    value_proposition: detail.value_proposition ?? undefined,
+    fields: detail.fields.map((f) => ({
+      key: f.key,
+      display_name: f.display_name,
+      description: f.description ?? undefined,
+      weight: f.weight,
+      required: f.required,
+      cue_patterns: f.cue_patterns,
+      position: f.position,
+    })),
+    branches: detail.branches ?? [],
+    objections: detail.objections ?? [],
+  };
+}
+
+/**
+ * Stable signature of the editable content. Excludes server-managed fields
+ * (version, updated_at, …) so a save response never looks like a fresh edit.
+ */
+function snapshotOf(detail: PlaybookDetail): string {
+  return JSON.stringify(buildUpdatePayload(detail));
+}
+
+function isSaveable(detail: PlaybookDetail): boolean {
+  return !validateAgentName(detail) && !validateCompanyFields(detail);
+}
+
 export default function Playbooks() {
   const me = useMe((s) => s.data);
   const canEdit = canManageMembers(me?.role);
@@ -91,6 +147,24 @@ export default function Playbooks() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+
+  // Signature of the last state known to be persisted on the server. Edits are
+  // "dirty" whenever the current snapshot differs from this.
+  const savedSnapshotRef = useRef<string>("");
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Latest values mirrored into refs so the unload/hide handler (registered
+  // once) can flush the most recent edit without re-subscribing on every keystroke.
+  const detailRef = useRef<PlaybookDetail | null>(null);
+  const canEditRef = useRef(canEdit);
+  useEffect(() => {
+    detailRef.current = detail;
+  }, [detail]);
+  useEffect(() => {
+    canEditRef.current = canEdit;
+  }, [canEdit]);
+
   async function loadList() {
     setLoading(true);
     try {
@@ -107,7 +181,41 @@ export default function Playbooks() {
   async function loadDetail(id: string) {
     try {
       const pb = await getPlaybook(id);
-      setDetail(pb);
+      const serverSnapshot = snapshotOf(pb);
+      let next = pb;
+
+      // Recover a locally-backed-up draft if it diverges from the server copy.
+      try {
+        const raw = sessionStorage.getItem(draftKey(id));
+        if (raw) {
+          const draft = JSON.parse(raw) as PlaybookDetail;
+          if (snapshotOf(draft) !== serverSnapshot) {
+            if (
+              window.confirm(
+                "You have unsaved changes to this playbook from a previous session. Restore them?"
+              )
+            ) {
+              next = draft;
+            } else {
+              sessionStorage.removeItem(draftKey(id));
+            }
+          } else {
+            // Draft matches the server — nothing to recover.
+            sessionStorage.removeItem(draftKey(id));
+          }
+        }
+      } catch {
+        /* ignore malformed/inaccessible draft */
+      }
+
+      // Cancel any pending autosave from the previously-selected playbook.
+      if (autosaveTimer.current) {
+        clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = null;
+      }
+      savedSnapshotRef.current = serverSnapshot;
+      setDetail(next);
+      setSaveStatus(snapshotOf(next) === serverSnapshot ? "idle" : "unsaved");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to load playbook");
     }
@@ -121,6 +229,93 @@ export default function Playbooks() {
   useEffect(() => {
     if (selectedId) loadDetail(selectedId);
   }, [selectedId]);
+
+  // Back up edits locally (instant) and debounce a save to the server.
+  useEffect(() => {
+    if (!detail || !canEdit) return;
+
+    // Always keep a local copy so a reload/tab-discard never loses work.
+    try {
+      sessionStorage.setItem(draftKey(detail.id), JSON.stringify(detail));
+    } catch {
+      /* ignore quota / privacy-mode errors */
+    }
+
+    const snapshot = snapshotOf(detail);
+    if (snapshot === savedSnapshotRef.current) {
+      // In sync with the server (e.g. right after a manual save).
+      return;
+    }
+    setSaveStatus("unsaved");
+
+    // Hold off the server push until the form is valid; the local backup above
+    // still protects the in-progress edits.
+    if (!isSaveable(detail)) return;
+
+    const target = detail;
+    if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = setTimeout(async () => {
+      setSaveStatus("saving");
+      try {
+        await updatePlaybook(target.id, buildUpdatePayload(target));
+        savedSnapshotRef.current = snapshot;
+        setSaveStatus("saved");
+        // Quietly refresh the sidebar (name/status pills) without the loading
+        // spinner flicker that loadList() would cause on every autosave.
+        listPlaybooks().then(setPlaybooks).catch(() => {});
+      } catch {
+        setSaveStatus("error");
+      }
+    }, AUTOSAVE_DEBOUNCE_MS);
+
+    return () => {
+      if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
+    };
+  }, [detail, canEdit]);
+
+  // Warn before leaving with unsaved (or in-flight) changes.
+  useEffect(() => {
+    const dirty =
+      saveStatus === "unsaved" ||
+      saveStatus === "saving" ||
+      saveStatus === "error";
+    if (!dirty) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [saveStatus]);
+
+  // Flush the pending edit to the server when the page is hidden or unloaded
+  // (refresh / tab close / navigation). The debounced autosave above would
+  // otherwise be cancelled mid-flight, dropping the most recent changes.
+  // Registered once; reads the latest state from refs.
+  useEffect(() => {
+    const flush = () => {
+      const d = detailRef.current;
+      if (!d || !canEditRef.current) return;
+      const snapshot = snapshotOf(d);
+      if (snapshot === savedSnapshotRef.current) return; // already persisted
+      if (!isSaveable(d)) return; // invalid — sessionStorage draft is the fallback
+      if (autosaveTimer.current) {
+        clearTimeout(autosaveTimer.current);
+        autosaveTimer.current = null;
+      }
+      flushPlaybookUpdate(d.id, buildUpdatePayload(d));
+      savedSnapshotRef.current = snapshot;
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   async function handleCreate() {
     setSaving(true);
@@ -152,43 +347,27 @@ export default function Playbooks() {
       toast.error(companyErr);
       return;
     }
+    // Cancel any pending autosave so it can't race the manual save.
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    const snapshot = snapshotOf(detail);
     setSaving(true);
     try {
-      const updated = await updatePlaybook(detail.id, {
-        name: detail.name,
-        description: detail.description ?? undefined,
-        framework: detail.framework,
-        persona_name: detail.persona_name,
-        agent_name: detail.agent_name ?? undefined,
-        system_prompt: detail.system_prompt ?? undefined,
-        opening_line: detail.opening_line ?? undefined,
-        default_objective: detail.default_objective ?? undefined,
-        voice_provider: detail.voice_provider ?? undefined,
-        voice_id: detail.voice_id,
-        voice_name: detail.voice_name,
-        voice_gender: detail.voice_gender,
-        voice_accent: detail.voice_accent,
-        voice_language: detail.voice_language,
-        company_name: detail.company_name ?? undefined,
-        company_intro: detail.company_intro ?? undefined,
-        company_description: detail.company_description ?? undefined,
-        value_proposition: detail.value_proposition ?? undefined,
-        fields: detail.fields.map((f) => ({
-          key: f.key,
-          display_name: f.display_name,
-          description: f.description ?? undefined,
-          weight: f.weight,
-          required: f.required,
-          cue_patterns: f.cue_patterns,
-          position: f.position,
-        })),
-        branches: detail.branches ?? [],
-        objections: detail.objections ?? [],
-      });
+      const updated = await updatePlaybook(detail.id, buildUpdatePayload(detail));
+      savedSnapshotRef.current = snapshot;
+      try {
+        sessionStorage.removeItem(draftKey(detail.id));
+      } catch {
+        /* ignore */
+      }
       setDetail(updated);
+      setSaveStatus("saved");
       toast.success("Saved");
       await loadList();
     } catch (err) {
+      setSaveStatus("error");
       toast.error(err instanceof Error ? err.message : "Save failed");
     } finally {
       setSaving(false);
@@ -207,13 +386,25 @@ export default function Playbooks() {
       toast.error(companyErr);
       return;
     }
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
     setSaving(true);
     try {
       const updated = await publishPlaybook(detail.id);
+      savedSnapshotRef.current = snapshotOf(updated);
+      try {
+        sessionStorage.removeItem(draftKey(detail.id));
+      } catch {
+        /* ignore */
+      }
       setDetail(updated);
+      setSaveStatus("saved");
       toast.success(`Published v${updated.version}`);
       await loadList();
     } catch (err) {
+      setSaveStatus("error");
       toast.error(err instanceof Error ? err.message : "Publish failed");
     } finally {
       setSaving(false);
@@ -588,7 +779,7 @@ export default function Playbooks() {
               {/* Action bar */}
               {canEdit && (
                 <div className="sticky bottom-2 sm:bottom-3 z-10 bg-black/60 backdrop-blur border border-white/[0.08] rounded-[12px] px-3 py-2 flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center sm:justify-between">
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button size="sm" onClick={handleSave} disabled={saving}>
                       {saving ? (
                         <Loader2 size={14} className="mr-1.5 animate-spin" />
@@ -604,6 +795,7 @@ export default function Playbooks() {
                       <Send size={13} className="mr-1.5" />
                       Publish
                     </Button>
+                    <SaveStatusIndicator status={saveStatus} />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <Button
@@ -664,6 +856,41 @@ export default function Playbooks() {
         </div>
       </div>
     </AppLayout>
+  );
+}
+
+function SaveStatusIndicator({ status }: { status: SaveStatus }) {
+  if (status === "idle") return null;
+
+  if (status === "saving") {
+    return (
+      <span className="flex items-center gap-1 text-[11px] text-white/50">
+        <Loader2 size={12} className="animate-spin" />
+        Saving…
+      </span>
+    );
+  }
+  if (status === "saved") {
+    return (
+      <span className="flex items-center gap-1 text-[11px] text-emerald-400/80">
+        <CircleCheck size={12} />
+        All changes saved
+      </span>
+    );
+  }
+  if (status === "error") {
+    return (
+      <span className="flex items-center gap-1 text-[11px] text-rose-400/80">
+        <ShieldAlert size={12} />
+        Couldn&apos;t autosave — use Save changes
+      </span>
+    );
+  }
+  return (
+    <span className="flex items-center gap-1 text-[11px] text-amber-400/70">
+      <span className="h-1.5 w-1.5 rounded-full bg-amber-400/70" />
+      Unsaved changes
+    </span>
   );
 }
 

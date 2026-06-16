@@ -34,6 +34,16 @@ class Settings(BaseSettings):
     SMTP_FROM_NAME: str = "Aifficient"
     APP_LOGIN_URL: str = "http://localhost:5173/login"
 
+    # ------------------------------------------------------------------
+    # AWS SES — global SMTP relay used to send org-scoped outbound email.
+    # The From identity is resolved per-organization (sender_name +
+    # verified sender_email); these credentials are shared across all orgs.
+    # ------------------------------------------------------------------
+    AWS_SES_SMTP_HOST: str = ""
+    AWS_SES_SMTP_PORT: int = 587
+    AWS_SES_SMTP_USER: str = ""
+    AWS_SES_SMTP_PASS: str = ""
+
     # IMAP settings for inbound email reply detection (legacy fallback)
     IMAP_HOST: str = ""
     IMAP_PORT: int = 993

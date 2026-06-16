@@ -1,0 +1,220 @@
+"""Unit tests for the organization SES sender identity service."""
+
+from __future__ import annotations
+
+import uuid
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from modules.organization_email.model import (
+    STATUS_FAILED,
+    STATUS_NOT_VERIFIED,
+    STATUS_PENDING,
+    STATUS_VERIFIED,
+    OrganizationEmailSettings,
+)
+from modules.organization_email.repository import OrganizationEmailRepository
+from modules.organization_email.service import OrganizationEmailService
+
+
+def _row(**overrides) -> OrganizationEmailSettings:
+    defaults = dict(
+        id=uuid.uuid4(),
+        organization_id=uuid.uuid4(),
+        sender_name="Nolimit Gaming",
+        sender_email="info@nolimitgaming.bet",
+        verification_status=STATUS_NOT_VERIFIED,
+    )
+    defaults.update(overrides)
+    return OrganizationEmailSettings(**defaults)
+
+
+def test_save_settings_creates_when_missing():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    created = _row(organization_id=org_id)
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=None),
+        patch.object(
+            OrganizationEmailRepository, "create", return_value=created
+        ) as create_mock,
+    ):
+        result = OrganizationEmailService.save_settings(
+            db,
+            org_id=org_id,
+            sender_name="Nolimit Gaming",
+            sender_email="INFO@nolimitgaming.bet",
+        )
+
+    assert result is created
+    # Email is normalised to lowercase on create.
+    _, kwargs = create_mock.call_args
+    assert kwargs["sender_email"] == "info@nolimitgaming.bet"
+    assert kwargs["verification_status"] == STATUS_NOT_VERIFIED
+
+
+def test_save_settings_resets_verification_when_email_changes():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    existing = _row(
+        organization_id=org_id,
+        sender_email="old@nolimitgaming.bet",
+        verification_status=STATUS_VERIFIED,
+    )
+
+    with (
+        patch.object(
+            OrganizationEmailRepository, "get_for_org", return_value=existing
+        ),
+        patch.object(
+            OrganizationEmailRepository, "save", side_effect=lambda _db, row: row
+        ),
+    ):
+        result = OrganizationEmailService.save_settings(
+            db,
+            org_id=org_id,
+            sender_name="Nolimit Gaming",
+            sender_email="new@nolimitgaming.bet",
+        )
+
+    assert result.sender_email == "new@nolimitgaming.bet"
+    assert result.verification_status == STATUS_NOT_VERIFIED
+    assert result.verified_at is None
+
+
+def test_save_settings_keeps_verification_when_email_unchanged():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    existing = _row(
+        organization_id=org_id,
+        sender_email="info@nolimitgaming.bet",
+        verification_status=STATUS_VERIFIED,
+    )
+
+    with (
+        patch.object(
+            OrganizationEmailRepository, "get_for_org", return_value=existing
+        ),
+        patch.object(
+            OrganizationEmailRepository, "save", side_effect=lambda _db, row: row
+        ),
+    ):
+        result = OrganizationEmailService.save_settings(
+            db,
+            org_id=org_id,
+            sender_name="Nolimit Renamed",
+            sender_email="info@nolimitgaming.bet",
+        )
+
+    assert result.verification_status == STATUS_VERIFIED
+
+
+def test_trigger_verification_requires_sender_email():
+    db = MagicMock()
+    with patch.object(
+        OrganizationEmailRepository, "get_for_org", return_value=None
+    ):
+        with pytest.raises(ValueError, match="No sender email"):
+            OrganizationEmailService.trigger_verification(db, uuid.uuid4())
+
+
+def test_trigger_verification_sets_pending_and_calls_ses():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_NOT_VERIFIED)
+    ses = MagicMock()
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch.object(
+            OrganizationEmailRepository, "save", side_effect=lambda _db, r: r
+        ),
+        patch(
+            "modules.organization_email.service._ses_client", return_value=ses
+        ),
+    ):
+        result = OrganizationEmailService.trigger_verification(db, org_id)
+
+    ses.verify_email_identity.assert_called_once_with(
+        EmailAddress="info@nolimitgaming.bet"
+    )
+    assert result.verification_status == STATUS_PENDING
+    assert result.verification_requested_at is not None
+
+
+def test_trigger_verification_records_failure():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id)
+    ses = MagicMock()
+    ses.verify_email_identity.side_effect = RuntimeError("SES boom")
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch.object(
+            OrganizationEmailRepository, "save", side_effect=lambda _db, r: r
+        ),
+        patch(
+            "modules.organization_email.service._ses_client", return_value=ses
+        ),
+    ):
+        with pytest.raises(RuntimeError, match="SES verification request failed"):
+            OrganizationEmailService.trigger_verification(db, org_id)
+
+    assert row.verification_status == STATUS_FAILED
+    assert "SES boom" in (row.verification_error or "")
+
+
+def test_check_verification_status_maps_success_to_verified():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_PENDING)
+    ses = MagicMock()
+    ses.get_identity_verification_attributes.return_value = {
+        "VerificationAttributes": {
+            "info@nolimitgaming.bet": {"VerificationStatus": "Success"}
+        }
+    }
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch.object(
+            OrganizationEmailRepository, "save", side_effect=lambda _db, r: r
+        ),
+        patch(
+            "modules.organization_email.service._ses_client", return_value=ses
+        ),
+    ):
+        result = OrganizationEmailService.check_verification_status(db, org_id)
+
+    assert result.verification_status == STATUS_VERIFIED
+    assert result.verified_at is not None
+    assert result.last_verification_check_at is not None
+
+
+def test_check_verification_status_maps_pending():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_PENDING)
+    ses = MagicMock()
+    ses.get_identity_verification_attributes.return_value = {
+        "VerificationAttributes": {
+            "info@nolimitgaming.bet": {"VerificationStatus": "Pending"}
+        }
+    }
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch.object(
+            OrganizationEmailRepository, "save", side_effect=lambda _db, r: r
+        ),
+        patch(
+            "modules.organization_email.service._ses_client", return_value=ses
+        ),
+    ):
+        result = OrganizationEmailService.check_verification_status(db, org_id)
+
+    assert result.verification_status == STATUS_PENDING
+    assert result.verified_at is None

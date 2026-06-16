@@ -15,3 +15,6 @@ from modules.campaign.email_conversation_model import (  # noqa: F401
     EmailMessage,
 )
 from modules.email_accounts.model import EmailAccount  # noqa: F401
+from modules.organization_email.model import (  # noqa: F401
+    OrganizationEmailSettings,
+)

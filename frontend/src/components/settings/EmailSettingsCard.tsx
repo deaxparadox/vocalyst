@@ -1,0 +1,252 @@
+import { useEffect, useState, type ReactNode } from "react";
+import { CheckCircle2, Clock, Loader2, MailWarning, XCircle } from "lucide-react";
+import { toast } from "sonner";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useAuth } from "@/store/auth";
+import { canManageMembers, useMe } from "@/store/me";
+import {
+  getEmailSettings,
+  saveEmailSettings,
+  verifyEmail,
+  getVerificationStatus,
+  type VerificationStatus,
+} from "@/services/organizationEmail";
+
+function StatusBadge({ status }: { status: VerificationStatus }) {
+  const map: Record<
+    VerificationStatus,
+    { label: string; className: string; icon: ReactNode }
+  > = {
+    verified: {
+      label: "Verified",
+      className: "text-emerald-400 bg-emerald-500/[0.08] border-emerald-500/20",
+      icon: <CheckCircle2 className="w-3 h-3" />,
+    },
+    pending: {
+      label: "Pending",
+      className: "text-amber-400 bg-amber-500/[0.08] border-amber-500/20",
+      icon: <Clock className="w-3 h-3" />,
+    },
+    failed: {
+      label: "Failed",
+      className: "text-red-400 bg-red-500/[0.08] border-red-500/20",
+      icon: <XCircle className="w-3 h-3" />,
+    },
+    not_verified: {
+      label: "Not Verified",
+      className: "text-white/50 bg-white/[0.05] border-white/[0.1]",
+      icon: <MailWarning className="w-3 h-3" />,
+    },
+  };
+  const s = map[status] ?? map.not_verified;
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-medium ${s.className}`}
+    >
+      {s.icon}
+      {s.label}
+    </span>
+  );
+}
+
+export default function EmailSettingsCard() {
+  const me = useMe((s) => s.data);
+  const meLoading = useMe((s) => s.loading);
+  const token =
+    useAuth((s) => s.token) ??
+    (typeof window !== "undefined" ? localStorage.getItem("token") : null);
+  const canManage = canManageMembers(me?.role);
+
+  const [senderName, setSenderName] = useState("");
+  const [senderEmail, setSenderEmail] = useState("");
+  const [status, setStatus] = useState<VerificationStatus>("not_verified");
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    if (meLoading) return;
+
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+
+    getEmailSettings()
+      .then((s) => {
+        if (cancelled) return;
+        if (s) {
+          setSenderName(s.sender_name ?? "");
+          setSenderEmail(s.sender_email ?? "");
+          setStatus(s.verification_status);
+          setVerificationError(s.verification_error);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          toast.error("Failed to load email settings");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token, meLoading]);
+
+  async function save() {
+    if (!senderName.trim() || !senderEmail.trim()) {
+      toast.error("Sender name and email are required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const s = await saveEmailSettings(senderName.trim(), senderEmail.trim());
+      setStatus(s.verification_status);
+      setVerificationError(s.verification_error);
+      toast.success("Email settings saved");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to save");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function verify() {
+    setVerifying(true);
+    try {
+      const r = await verifyEmail();
+      setStatus(r.verification_status);
+      setVerificationError(r.verification_error);
+      toast.success(
+        "Verification email sent. Check the inbox for the sender address."
+      );
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to start verification");
+    } finally {
+      setVerifying(false);
+    }
+  }
+
+  async function refreshStatus() {
+    setChecking(true);
+    try {
+      const r = await getVerificationStatus();
+      setStatus(r.verification_status);
+      setVerificationError(r.verification_error);
+      if (r.verified) toast.success("Sender email is verified");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to check status");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  if (meLoading) return null;
+
+  if (!canManage) {
+    return (
+      <p className="text-[13px] text-white/40">
+        Only Owners and Admins can manage email settings.
+      </p>
+    );
+  }
+
+  return (
+    <div className="space-y-5" data-testid="email-settings">
+      <div>
+        <div className="flex items-center gap-2.5">
+          <h2 className="text-[15px] font-medium text-white">Email Settings</h2>
+          <StatusBadge status={status} />
+        </div>
+        <p className="text-[12px] text-white/40 mt-0.5">
+          Set the sender identity used as the From address for all platform
+          emails. The email must be verified with AWS SES before sending.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="sender-name" className="text-[12px] text-white/60">
+          Sender Name
+        </Label>
+        <Input
+          id="sender-name"
+          value={senderName}
+          onChange={(e) => setSenderName(e.target.value)}
+          placeholder="Nolimit Gaming"
+          className="bg-white/[0.03] border-white/[0.08]"
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="sender-email" className="text-[12px] text-white/60">
+          Sender Email
+        </Label>
+        <Input
+          id="sender-email"
+          type="email"
+          value={senderEmail}
+          onChange={(e) => setSenderEmail(e.target.value)}
+          placeholder="info@nolimitgaming.bet"
+          className="bg-white/[0.03] border-white/[0.08]"
+        />
+        <p className="text-[11px] text-white/35">
+          Emails will be sent as: {senderName || "Sender Name"} &lt;
+          {senderEmail || "email@domain.com"}&gt;
+        </p>
+      </div>
+
+      {verificationError && status === "failed" && (
+        <p className="text-[11px] text-red-400/80 break-words">
+          {verificationError}
+        </p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          onClick={save}
+          disabled={saving || loading}
+          className="bg-violet-600 hover:bg-violet-500 shrink-0"
+        >
+          {saving ? <Loader2 size={14} className="animate-spin" /> : "Save"}
+        </Button>
+        <Button
+          onClick={verify}
+          disabled={verifying || !senderEmail.trim() || status === "verified"}
+          variant="outline"
+          className="border-white/[0.08] shrink-0"
+        >
+          {verifying ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            "Verify Email"
+          )}
+        </Button>
+        {(status === "pending" || status === "failed") && (
+          <Button
+            onClick={refreshStatus}
+            disabled={checking}
+            variant="ghost"
+            className="text-white/60 hover:text-white shrink-0"
+          >
+            {checking ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              "Check status"
+            )}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

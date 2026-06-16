@@ -170,6 +170,33 @@ export async function updatePlaybook(
   return res.data;
 }
 
+/**
+ * Best-effort save for page unload / tab hide. Uses `fetch` with `keepalive`
+ * so the request still completes when the page is being torn down — a normal
+ * axios/XHR call gets cancelled on refresh, which is how in-progress edits get
+ * lost. Mirrors PATCH /playbooks/{id} and reuses the axios base URL + token.
+ */
+export function flushPlaybookUpdate(
+  id: string,
+  data: UpdatePlaybookInput
+): void {
+  try {
+    const base = api.defaults.baseURL ?? "";
+    const token = localStorage.getItem("token");
+    void fetch(`${base}/playbooks/${id}`, {
+      method: "PATCH",
+      keepalive: true,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(data),
+    });
+  } catch {
+    /* best effort — sessionStorage draft is the fallback */
+  }
+}
+
 export async function publishPlaybook(id: string): Promise<PlaybookDetail> {
   const res = await api.post<PlaybookDetail>(`/playbooks/${id}/publish`);
   return res.data;
