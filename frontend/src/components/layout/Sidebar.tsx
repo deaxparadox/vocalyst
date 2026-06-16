@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useMe, canAccessWorkspace, canAccessInsights } from "@/store/me";
 import { useUI } from "@/store/ui";
+import Logo from "@/components/branding/Logo";
 
 type Item = {
   to: string;
@@ -102,12 +103,7 @@ export default function Sidebar() {
         ].join(" ")}
       >
         <div className="sidebar-brand h-[52px] flex items-center justify-between px-5 border-b border-white/[0.05]">
-          <span
-            className="text-[13px] font-bold text-white"
-            style={{ letterSpacing: "0.12em", fontFamily: "'DM Mono', monospace" }}
-          >
-            TELL<span style={{ color: "#2563EB" }}>AI</span>GENT
-          </span>
+          <Logo variant="light" to="/dashboard" height={26} />
           {/* Mobile close affordance. Hidden on desktop. */}
           <button
             type="button"

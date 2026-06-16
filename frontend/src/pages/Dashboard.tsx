@@ -230,7 +230,7 @@ export default function Dashboard() {
           <div>
             <h1
               className="text-[20px] sm:text-[22px] font-semibold text-white"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
+              style={{ fontFamily: "var(--font-sans)" }}
             >
               Dashboard
             </h1>
@@ -274,7 +274,7 @@ export default function Dashboard() {
               </div>
               <div
                 className="text-[26px] font-semibold text-white leading-none mb-2"
-                style={{ fontFamily: "'DM Mono', monospace" }}
+                style={{ fontFamily: "var(--font-mono)" }}
               >
                 {m.value ?? (
                   <span className="inline-block w-16 h-6 bg-white/[0.06] rounded-[4px] animate-pulse" />
@@ -318,7 +318,7 @@ export default function Dashboard() {
                 <div className="text-[11px] text-white/30 mb-2">{s.label}</div>
                 <div
                   className="text-[20px] font-semibold text-white mb-2"
-                  style={{ fontFamily: "'DM Mono', monospace" }}
+                  style={{ fontFamily: "var(--font-mono)" }}
                 >
                   {metrics.loading && !funnelSteps ? (
                     <span className="inline-block w-12 h-5 bg-white/[0.06] rounded animate-pulse" />
@@ -461,7 +461,7 @@ export default function Dashboard() {
                               {c.status.charAt(0).toUpperCase() + c.status.slice(1)}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 text-white/50" style={{ fontFamily: "'DM Mono', monospace" }}>
+                          <td className="px-4 py-3.5 text-white/50" style={{ fontFamily: "var(--font-mono)" }}>
                             {fmt(leads)}
                           </td>
                           <td className="px-4 py-3.5">
@@ -469,18 +469,18 @@ export default function Dashboard() {
                               <div className="w-16 h-1 bg-white/[0.08] rounded-full overflow-hidden">
                                 <div className="h-full rounded-full bg-violet-500" style={{ width: `${pct}%` }} />
                               </div>
-                              <span className="text-white/50" style={{ fontFamily: "'DM Mono', monospace" }}>
+                              <span className="text-white/50" style={{ fontFamily: "var(--font-mono)" }}>
                                 {fmt(called)}
                               </span>
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-white/50" style={{ fontFamily: "'DM Mono', monospace" }}>
+                          <td className="px-4 py-3.5 text-white/50" style={{ fontFamily: "var(--font-mono)" }}>
                             {fmt(meetings)}
                           </td>
                           <td
                             className="px-4 py-3.5 font-medium"
                             style={{
-                              fontFamily: "'DM Mono', monospace",
+                              fontFamily: "var(--font-mono)",
                               color: rate >= 10 ? "#4ade80" : "rgba(255,255,255,0.5)",
                             }}
                           >

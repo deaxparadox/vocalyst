@@ -1,17 +1,44 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
 
 body {
   margin: 0;
-  font-family: Inter, system-ui, sans-serif;
+  font-family:
+    "Inter Variable", "Geist Variable", Inter, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  /* Premium text rendering: crisp hinting + Inter's contextual alternates so
+   * the type reads like an enterprise SaaS product, not a default web page. */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
+  font-optical-sizing: auto;
+  font-feature-settings: "cv11", "ss01";
+  letter-spacing: -0.011em;
   /* Prevent the page from horizontally jittering when a child unexpectedly
    * overflows. Vertical scroll is preserved (the app shell controls scroll
    * regions explicitly). */
   overflow-x: hidden;
+}
+
+/*
+ * Heading hierarchy. Inter at display sizes wants negative tracking and a
+ * confident weight to feel like Linear / Stripe / Vercel. Uses :where() so the
+ * specificity stays at 0 and component-level utilities can still override.
+ */
+:where(h1, h2, h3, h4) {
+  letter-spacing: -0.022em;
+  font-weight: 700;
+  line-height: 1.12;
+}
+:where(h5, h6) {
+  letter-spacing: -0.012em;
+  font-weight: 600;
 }
 
 html, body {
@@ -57,7 +84,8 @@ html[data-density="compact"] .sidebar-brand {
 
 @theme inline {
 --font-heading:var(--font-sans);
---font-sans:'Geist Variable', sans-serif;
+--font-sans:'Inter Variable', 'Geist Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+--font-mono:ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
 --color-sidebar-ring:var(--sidebar-ring);
 --color-sidebar-border:var(--sidebar-border);
 --color-sidebar-accent-foreground:var(--sidebar-accent-foreground);
@@ -176,6 +204,72 @@ html[data-density="compact"] .sidebar-brand {
   }
   html {
     @apply font-sans;
+  }
+}
+
+/*
+ * Landing-page demo animations (feature showcase cards). Kept minimal and
+ * transform/opacity-only so they stay GPU-composited and cheap. All loops are
+ * gated by IntersectionObserver in JS, and disabled below for reduced motion.
+ */
+@keyframes demo-wave {
+  0%, 100% { transform: scaleY(0.22); }
+  50% { transform: scaleY(1); }
+}
+@keyframes demo-dot {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 0.9; transform: translateY(-2px); }
+}
+@keyframes demo-caret {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes marquee-reverse {
+  0% { transform: translateX(-50%); }
+  100% { transform: translateX(0); }
+}
+
+/*
+ * Testimonials marquee track. The animation lives in a real CSS class (not an
+ * inline style or a JIT arbitrary utility) so that:
+ *   - the keyframe always resolves and starts immediately on load,
+ *   - duration is driven by the --marquee-duration custom property per row,
+ *   - pause-on-hover is a plain stylesheet rule that isn't outranked by an
+ *     inline `animation` shorthand (which implicitly forces play-state:running).
+ * Duplicated card data + translateX(-50%) gives a seamless, jump-free loop.
+ */
+.marquee-track {
+  display: flex;
+  width: max-content;
+  flex-wrap: nowrap;
+  will-change: transform;
+  animation: marquee var(--marquee-duration, 50s) linear infinite;
+}
+.marquee-track[data-reverse="true"] {
+  animation-name: marquee-reverse;
+}
+.marquee-row:hover .marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [style*="demo-wave"],
+  [style*="demo-dot"],
+  [class*="animate-[demo-caret"],
+  [class*="animate-[marquee"] {
+    animation: none !important;
+  }
+  /*
+   * The marquee is a core part of the section's design and the product spec
+   * requires continuous motion, so it intentionally keeps animating. We slow it
+   * down under reduced-motion preference as a courtesy.
+   */
+  .marquee-track {
+    animation-duration: calc(var(--marquee-duration, 50s) * 2);
   }
 }
 
@@ -350,7 +444,7 @@ html:not(.dark) [class*="text-white/20"] {
   color: rgb(15 15 18 / 0.4) !important;
 }
 
-/* DM Serif Display / DM Mono headings hardcoded with text-white need to read */
+/* Hardcoded text-white headings need a readable color on the light theme. */
 html:not(.dark) h1.text-white,
 html:not(.dark) h2.text-white,
 html:not(.dark) h3.text-white {

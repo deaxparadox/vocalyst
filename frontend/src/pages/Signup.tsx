@@ -93,6 +93,7 @@ import { useForm } from "react-hook-form";
 import { useNavigate, Link } from "react-router-dom";
 import { useState } from "react";
 import { formatAuthError, signup, validatePassword } from "@/services/auth";
+import Logo from "@/components/branding/Logo";
 
 type Form = {
   full_name: string;
@@ -136,18 +137,13 @@ export default function Signup() {
         />
 
         {/* Logo */}
-        <span
-          className="relative text-sm font-semibold tracking-[0.18em] text-white/80"
-          style={{ fontFamily: "'DM Mono', monospace" }}
-        >
-          AIF<span className="text-violet-400">F</span>ICIENT
-        </span>
+        <Logo variant="light" to="/" height={34} className="relative" />
 
         {/* Center quote */}
         <div className="relative">
           <p
             className="text-[28px] leading-snug font-semibold text-white/90 mb-6"
-            style={{ fontFamily: "'DM Serif Display', serif" }}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             "Booked 18 meetings in the first week without lifting a finger."
           </p>
@@ -187,17 +183,12 @@ export default function Signup() {
 
           {/* Mobile logo */}
           <div className="lg:hidden mb-8">
-            <span
-              className="text-sm font-semibold tracking-[0.18em] text-white/80"
-              style={{ fontFamily: "'DM Mono', monospace" }}
-            >
-              AIF<span className="text-violet-400">F</span>ICIENT
-            </span>
+            <Logo variant="light" to="/" height={32} />
           </div>
 
           <h1
             className="text-[28px] font-semibold text-white leading-tight mb-1"
-            style={{ fontFamily: "'DM Serif Display', serif" }}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             Create your account
           </h1>

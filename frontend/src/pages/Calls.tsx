@@ -156,7 +156,7 @@ export default function Calls() {
         <div>
           <h1
             className="text-[20px] sm:text-[22px] font-semibold text-white"
-            style={{ fontFamily: "'DM Serif Display', serif" }}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             Calls
           </h1>

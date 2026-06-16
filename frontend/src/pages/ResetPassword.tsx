@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 import { useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useState } from "react";
 import { resetPassword, validatePassword, formatAuthError } from "@/services/auth";
+import Logo from "@/components/branding/Logo";
 
 type Form = {
   new_password: string;
@@ -48,13 +49,7 @@ export default function ResetPassword() {
 
         {/* Logo */}
         <div className="mb-8">
-          <Link
-            to="/login"
-            className="text-sm font-semibold tracking-[0.18em] text-white/80 hover:text-white transition-colors"
-            style={{ fontFamily: "'DM Mono', monospace" }}
-          >
-            AIF<span className="text-violet-400">F</span>ICIENT
-          </Link>
+          <Logo variant="light" to="/" height={32} />
         </div>
 
         {!token ? (
@@ -86,7 +81,7 @@ export default function ResetPassword() {
           <>
             <h1
               className="text-[26px] font-semibold text-white leading-tight mb-1"
-              style={{ fontFamily: "'DM Serif Display', serif" }}
+              style={{ fontFamily: "var(--font-sans)" }}
             >
               Choose a new password
             </h1>

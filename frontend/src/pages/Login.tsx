@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { login, forgotPassword, formatAuthError } from "@/services/auth";
 import { useAuth } from "@/store/auth";
+import Logo from "@/components/branding/Logo";
 
 type LoginForm = {
   email: string;
@@ -13,17 +14,6 @@ type LoginForm = {
 type ForgotForm = {
   forgotEmail: string;
 };
-
-function TellaigentLogo({ className = "" }: { className?: string }) {
-  return (
-    <span
-      className={`font-bold tracking-[0.12em] text-white ${className}`}
-      style={{ fontFamily: "'DM Mono', monospace" }}
-    >
-      TELL<span style={{ color: "#2563EB" }}>AI</span>GENT
-    </span>
-  );
-}
 
 export default function Login() {
   const {
@@ -87,12 +77,12 @@ export default function Login() {
               "radial-gradient(ellipse 80% 60% at 10% 90%, rgba(37,99,235,0.18) 0%, transparent 65%)",
           }}
         />
-        <TellaigentLogo className="relative text-sm" />
+        <Logo variant="light" to="/" height={34} className="relative" />
 
         <div className="relative space-y-6">
           <p
             className="text-[13px] text-white/30 uppercase tracking-widest font-medium"
-            style={{ fontFamily: "'DM Mono', monospace" }}
+            style={{ fontFamily: "var(--font-sans)" }}
           >
             Secure platform access
           </p>
@@ -122,7 +112,7 @@ export default function Login() {
 
           {/* Mobile logo */}
           <div className="lg:hidden mb-8">
-            <TellaigentLogo className="text-sm" />
+            <Logo variant="light" to="/" height={32} />
           </div>
 
           {/* ── Forgot Password panel ── */}
@@ -141,7 +131,7 @@ export default function Login() {
 
               <h1
                 className="text-[26px] font-semibold text-white leading-tight mb-1"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
+                style={{ fontFamily: "var(--font-sans)" }}
               >
                 Reset your password
               </h1>
@@ -209,14 +199,14 @@ export default function Login() {
             <div>
               <p
                 className="text-[11px] text-white/30 uppercase tracking-widest font-medium mb-5"
-                style={{ fontFamily: "'DM Mono', monospace" }}
+                style={{ fontFamily: "var(--font-sans)" }}
               >
                 Secure platform access
               </p>
 
               <h1
                 className="text-[28px] font-semibold text-white leading-tight mb-1"
-                style={{ fontFamily: "'DM Serif Display', serif" }}
+                style={{ fontFamily: "var(--font-sans)" }}
               >
                 Log in to Tellaigent
               </h1>
