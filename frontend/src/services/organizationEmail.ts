@@ -65,3 +65,12 @@ export async function getVerificationStatus(): Promise<VerificationStatusResult>
   );
   return data;
 }
+
+/** Send a test email using the verified org sender identity. */
+export async function sendTestEmail(toEmail: string): Promise<{ sent: boolean }> {
+  const { data } = await api.post<{ sent: boolean }>(
+    "/organization/email-settings/test",
+    { to_email: toEmail }
+  );
+  return data;
+}

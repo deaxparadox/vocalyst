@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -113,6 +114,14 @@ class Settings(BaseSettings):
     OPENAI_MAX_TOKENS: int = 320
     OPENAI_TIMEOUT_SECONDS: float = 30.0
     OPENAI_MAX_RETRIES: int = 2
+    OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
+    OPENAI_EMBEDDING_BATCH_SIZE: int = 64
+    # Application-level retries on top of the OpenAI SDK (which is set to 0).
+    OPENAI_EMBEDDING_MAX_RETRIES: int = 2
+    KNOWLEDGE_MAX_UPLOAD_BYTES: int = 25 * 1024 * 1024
+    KNOWLEDGE_RETRIEVAL_TOP_K: int = 10
+    KNOWLEDGE_MAX_INDEXED_PAGES: int = 50
+    KNOWLEDGE_PARALLEL_CRAWL_WORKERS: int = 10
     AI_MEMORY_TTL_SECONDS: int = 60 * 60 * 6  # 6h
     AI_MEMORY_MAX_TURNS: int = 24  # rolling window (user+assistant pairs)
     AI_QUALIFICATION_FRAMEWORK: str = "BANT"  # or MEDDICC
@@ -258,11 +267,54 @@ class Settings(BaseSettings):
     AWS_REGION: str = "eu-west-2"
     # Bucket where completed call recordings are stored.
     S3_RECORDINGS_BUCKET: str = ""
+    # Bucket for uploaded knowledge-base documents. Falls back to recordings bucket.
+    S3_KNOWLEDGE_BUCKET: str = ""
+    # Local directory for knowledge uploads (dev). When set, S3 is skipped.
+    KNOWLEDGE_LOCAL_STORAGE_DIR: str = ""
     # Lifetime of presigned GET URLs returned to the frontend (seconds).
     S3_PRESIGNED_URL_EXPIRES: int = 3600
     # Delete the Twilio-hosted copy after a successful S3 upload to avoid
     # double storage charges. Set False to keep the Twilio copy as backup.
     RECORDING_DELETE_FROM_TWILIO: bool = True
+
+    # ------------------------------------------------------------------
+    # Pinecone — Company Knowledge Base vector store
+    # ------------------------------------------------------------------
+    # Master switch. When False, :class:`PineconeService.is_configured` is
+    # False and callers receive :class:`PineconeConfigError` on use.
+    PINECONE_ENABLED: bool = False
+    PINECONE_API_KEY: str = ""
+    # Prefer host (serverless indexes). Fall back to name when host unset.
+    PINECONE_INDEX_HOST: str = ""
+    PINECONE_INDEX_NAME: str = ""
+    # Optional prefix prepended to each org UUID namespace (e.g. "dev-").
+    PINECONE_NAMESPACE_PREFIX: str = ""
+    PINECONE_DEFAULT_TOP_K: int = 5
+
+    # ------------------------------------------------------------------
+    # Firecrawl — Company Knowledge Base website ingestion
+    # ------------------------------------------------------------------
+    FIRECRAWL_ENABLED: bool = False
+    FIRECRAWL_API_KEY: str = ""
+    # Optional override for self-hosted Firecrawl instances.
+    FIRECRAWL_API_URL: str = ""
+    FIRECRAWL_DEFAULT_CRAWL_LIMIT: int = 20
+    FIRECRAWL_POLL_INTERVAL_SECONDS: int = 5
+
+    # ------------------------------------------------------------------
+    # Crawl4AI — Docker-based website crawler (faster, no API cost)
+    # ------------------------------------------------------------------
+    CRAWL4AI_ENABLED: bool = False
+    # URL of the Crawl4AI Docker service (matches docker-compose service name).
+    CRAWL4AI_API_URL: str = "http://crawl4ai:11235"
+    # Optional bearer token when the Crawl4AI container is secured.
+    CRAWL4AI_API_TOKEN: str = ""
+    # URLs sent per batch request to Crawl4AI.
+    CRAWL4AI_BATCH_SIZE: int = 10
+    # Concurrent batch requests in flight at once.
+    CRAWL4AI_WORKERS: int = 3
+    # Seconds to wait for a single crawl task before timing out.
+    CRAWL4AI_TIMEOUT_SECONDS: int = 60
 
     # When True, the campaign execution worker places a real outbound
     # telephony call (Twilio + AMD + voicemail drop) per lead instead of the
@@ -326,6 +378,12 @@ class Settings(BaseSettings):
 
         return self.INTERNAL_SERVICE_TOKEN or self.JWT_SECRET
 
+    @property
+    def s3_knowledge_bucket(self) -> str:
+        """Bucket used for knowledge-base document blobs."""
+
+        return self.S3_KNOWLEDGE_BUCKET or self.S3_RECORDINGS_BUCKET
+
     # ------------------------------------------------------------------
     # Campaign call-scheduling engine (Celery Beat + pacing)
     # ------------------------------------------------------------------
@@ -379,6 +437,20 @@ class Settings(BaseSettings):
         "/api/v1/telephony/webhooks,/api/v1/inbound/email,"
         "/docs,/openapi.json,/redoc,/favicon.ico"
     )
+
+    @model_validator(mode="after")
+    def validate_knowledge_settings(self) -> "Settings":
+        if self.KNOWLEDGE_MAX_INDEXED_PAGES < 1:
+            raise ValueError("KNOWLEDGE_MAX_INDEXED_PAGES must be at least 1")
+        if self.KNOWLEDGE_MAX_INDEXED_PAGES > 1000:
+            raise ValueError("KNOWLEDGE_MAX_INDEXED_PAGES must be at most 1000")
+
+        if self.KNOWLEDGE_PARALLEL_CRAWL_WORKERS < 1:
+            raise ValueError("KNOWLEDGE_PARALLEL_CRAWL_WORKERS must be at least 1")
+        if self.KNOWLEDGE_PARALLEL_CRAWL_WORKERS > 100:
+            raise ValueError("KNOWLEDGE_PARALLEL_CRAWL_WORKERS must be at most 100")
+
+        return self
 
 
 @lru_cache

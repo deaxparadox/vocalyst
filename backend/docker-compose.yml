@@ -89,6 +89,25 @@ services:
       celery-worker:
         condition: service_started
 
+  # Optional: Crawl4AI — fast local website crawler for the Knowledge Base.
+  # Enable by setting CRAWL4AI_ENABLED=true and CRAWL4AI_API_URL=http://crawl4ai:11235
+  # in your .env file, then start with: docker compose --profile crawl4ai up
+  crawl4ai:
+    image: unclecode/crawl4ai:latest
+    container_name: aifficient_crawl4ai
+    restart: unless-stopped
+    profiles: ["crawl4ai"]
+    ports:
+      - "11235:11235"
+    environment:
+      - CRAWL4AI_API_TOKEN=${CRAWL4AI_API_TOKEN:-}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11235/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
 volumes:
   aifficient_pgdata:
   aifficient_redisdata:

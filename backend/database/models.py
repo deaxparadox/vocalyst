@@ -18,3 +18,4 @@ from modules.email_accounts.model import EmailAccount  # noqa: F401
 from modules.organization_email.model import (  # noqa: F401
     OrganizationEmailSettings,
 )
+from modules.knowledge.model import KnowledgeDocument, KnowledgeSource  # noqa: F401

@@ -28,6 +28,10 @@ from sqlalchemy.orm import Session
 from common.logging import get_logger
 from database.session import SessionLocal
 from modules.ai.exceptions import AIError
+from modules.ai.knowledge_context import (
+    augment_user_input_for_llm,
+    organization_id_from_meta,
+)
 from modules.ai.memory import CallMemorySnapshot, ConversationMemory
 from modules.ai.openai_client import OpenAIClient, StreamChunk, build_messages
 from modules.ai.prompts import render_system_prompt
@@ -394,10 +398,16 @@ class AIService:
             extra_context=merged_ctx,
             playbook=playbook,
         )
+        effective_org_id = organization_id or organization_id_from_meta(meta)
+        llm_user_input = await augment_user_input_for_llm(
+            effective_org_id,
+            user_input,
+            call_id=call_id,
+        )
         messages = build_messages(
             system=system,
             history=snapshot.history,
-            user_input=user_input,
+            user_input=llm_user_input,
         )
 
         try:
@@ -604,10 +614,16 @@ class AIService:
             extra_context=merged_ctx,
             playbook=playbook,
         )
+        effective_org_id = organization_id or organization_id_from_meta(meta)
+        llm_user_input = await augment_user_input_for_llm(
+            effective_org_id,
+            user_input,
+            call_id=call_id,
+        )
         messages = build_messages(
             system=system,
             history=snapshot.history,
-            user_input=user_input,
+            user_input=llm_user_input,
         )
 
         # We collect inside the loop so we can persist even if the caller

@@ -71,19 +71,28 @@ class S3RecordingClient:
         data: bytes,
         s3_key: str,
         content_type: str = "audio/mpeg",
+        *,
+        bucket: str | None = None,
     ) -> str:
         """Upload raw bytes to S3. Returns the S3 key."""
 
+        target_bucket = bucket or self._bucket
+
         def _put() -> None:
             self._client.put_object(
-                Bucket=self._bucket,
+                Bucket=target_bucket,
                 Key=s3_key,
                 Body=data,
                 ContentType=content_type,
             )
 
         await asyncio.to_thread(_put)
-        log.info("storage.s3.uploaded", key=s3_key, bucket=self._bucket, size=len(data))
+        log.info(
+            "storage.s3.uploaded",
+            key=s3_key,
+            bucket=target_bucket,
+            size=len(data),
+        )
         return s3_key
 
     # ------------------------------------------------------------------
@@ -119,17 +128,23 @@ class S3RecordingClient:
         """
         return self._client.get_object(Bucket=self._bucket, Key=s3_key)
 
-    async def get_bytes(self, s3_key: str) -> tuple[bytes, str]:
+    async def get_bytes(
+        self,
+        s3_key: str,
+        *,
+        bucket: str | None = None,
+    ) -> tuple[bytes, str]:
         """Download an S3 object and return ``(content_bytes, content_type)``.
 
         Runs the blocking boto3 call in a thread so callers on the asyncio
         loop don't stall.
         """
+        target_bucket = bucket or self._bucket
 
         def _get() -> tuple[bytes, str]:
-            resp = self._client.get_object(Bucket=self._bucket, Key=s3_key)
+            resp = self._client.get_object(Bucket=target_bucket, Key=s3_key)
             data = resp["Body"].read()
-            ct = resp.get("ContentType") or "audio/mpeg"
+            ct = resp.get("ContentType") or "application/octet-stream"
             return data, ct
 
         return await asyncio.to_thread(_get)
@@ -138,15 +153,22 @@ class S3RecordingClient:
     # Delete
     # ------------------------------------------------------------------
 
-    async def delete(self, s3_key: str) -> None:
+    async def delete(
+        self,
+        s3_key: str,
+        *,
+        bucket: str | None = None,
+    ) -> None:
         """Delete an object from S3 (best-effort — logs on failure)."""
 
+        target_bucket = bucket or self._bucket
+
         def _del() -> None:
-            self._client.delete_object(Bucket=self._bucket, Key=s3_key)
+            self._client.delete_object(Bucket=target_bucket, Key=s3_key)
 
         try:
             await asyncio.to_thread(_del)
-            log.info("storage.s3.deleted", key=s3_key)
+            log.info("storage.s3.deleted", key=s3_key, bucket=target_bucket)
         except ClientError:
             log.exception("storage.s3.delete_failed", key=s3_key)
 

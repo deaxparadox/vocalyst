@@ -8,6 +8,7 @@ GET  /organization/email-settings                      -> current settings (or n
 PUT  /organization/email-settings                      -> save sender name/email
 POST /organization/email-settings/verify               -> trigger SES verification
 GET  /organization/email-settings/verification-status  -> poll SES status
+POST /organization/email-settings/test                 -> send test email (verified only)
 """
 
 from __future__ import annotations
@@ -27,6 +28,8 @@ from modules.organization_email.model import STATUS_VERIFIED
 from modules.organization_email.schema import (
     OrganizationEmailSettingsOut,
     OrganizationEmailSettingsUpdate,
+    OrganizationEmailTestSend,
+    OrganizationEmailTestSendOut,
     VerificationStatusOut,
 )
 from modules.organization_email.service import OrganizationEmailService
@@ -116,3 +119,24 @@ async def verification_status(
         verification_error=row.verification_error,
         verified_at=row.verified_at,
     )
+
+
+@router.post("/test", response_model=OrganizationEmailTestSendOut)
+async def send_test_email(
+    data: OrganizationEmailTestSend,
+    db: Session = Depends(get_db),
+    tenant=Depends(requires(Role.OWNER, Role.ADMIN)),
+):
+    """Send a test email using the org's verified sender identity."""
+    try:
+        OrganizationEmailService.send_test_email(
+            db,
+            _org_uuid(tenant),
+            str(data.to_email),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return OrganizationEmailTestSendOut()

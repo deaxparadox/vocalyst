@@ -15,6 +15,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from common.email.org_sender_mailer import send_org_email
 from common.logging import get_logger
 from config.settings import settings
 from modules.organization_email.model import (
@@ -201,3 +202,54 @@ class OrganizationEmailService:
             mapped=mapped,
         )
         return row
+
+    @staticmethod
+    def send_test_email(
+        db: "Session",
+        org_id: uuid.UUID,
+        to_email: str,
+    ) -> None:
+        """Send a one-off test message using the org's verified sender identity."""
+        row = OrganizationEmailRepository.get_for_org(db, org_id)
+        if row is None or not row.sender_email:
+            raise ValueError("No sender email configured for this organization")
+        if not (row.sender_name or "").strip():
+            raise ValueError("Sender name is required")
+        if row.verification_status != STATUS_VERIFIED:
+            raise ValueError("Sender email must be verified before sending")
+
+        sender_name = row.sender_name.strip()
+        sender_email = row.sender_email.strip().lower()
+        recipient = to_email.strip().lower()
+        subject = f"{sender_name} — test email"
+        text_body = (
+            f"This is a test email from {sender_name} "
+            f"({sender_email}) sent via Afficient.\n\n"
+            "If you received this, your organization sender identity is "
+            "configured correctly."
+        )
+
+        try:
+            send_org_email(
+                from_name=sender_name,
+                from_email=sender_email,
+                to=recipient,
+                subject=subject,
+                text_body=text_body,
+            )
+        except Exception as exc:
+            log.warning(
+                "organization_email.test_send_failed",
+                org_id=str(org_id),
+                from_email=sender_email,
+                to_email=recipient,
+                error=str(exc),
+            )
+            raise RuntimeError(f"Test email send failed: {exc}") from exc
+
+        log.info(
+            "organization_email.test_sent",
+            org_id=str(org_id),
+            from_email=sender_email,
+            to_email=recipient,
+        )

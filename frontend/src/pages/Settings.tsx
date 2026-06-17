@@ -15,6 +15,7 @@ import SecurityCard from "@/components/settings/SecurityCard";
 import CalendarIntegrationCard from "@/components/settings/CalendarIntegrationCard";
 import ConnectedAccountsCard from "@/components/settings/ConnectedAccountsCard";
 import EmailSettingsCard from "@/components/settings/EmailSettingsCard";
+import KnowledgeCard from "@/components/settings/KnowledgeCard";
 import { canManageMembers, useMe } from "@/store/me";
 
 export default function Settings() {
@@ -50,6 +51,12 @@ export default function Settings() {
                 </TabsTrigger>
               </>
             )}
+            <TabsTrigger
+              value="knowledge"
+              className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px shrink-0"
+            >
+              Company Knowledge
+            </TabsTrigger>
             <TabsTrigger
               value="profile"
               className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px"
@@ -89,6 +96,10 @@ export default function Settings() {
               <OrganizationCard />
             </TabsContent>
           )}
+
+          <TabsContent value="knowledge" className="mt-6">
+            <KnowledgeCard />
+          </TabsContent>
 
           <TabsContent value="profile" className="mt-6">
             <ProfileCard />

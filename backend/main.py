@@ -33,6 +33,7 @@ from modules.calendar.router import auth_router as calendar_auth_router
 from modules.email_accounts.router import api_router as email_accounts_api_router
 from modules.email_accounts.router import auth_router as email_auth_router
 from modules.organization_email.router import router as organization_email_router
+from modules.knowledge.router import router as knowledge_router
 
 
 @asynccontextmanager
@@ -40,6 +41,11 @@ async def lifespan(app: FastAPI):
     configure_logging()
     log = get_logger("app")
     log.info("app.startup", name=settings.APP_NAME, env=settings.ENV)
+    log.info(
+        "app.startup.knowledge_config",
+        max_indexed_pages=settings.KNOWLEDGE_MAX_INDEXED_PAGES,
+        parallel_crawl_workers=settings.KNOWLEDGE_PARALLEL_CRAWL_WORKERS,
+    )
 
     # Loud guard rails for production deployments: refuse to start (or
     # at least scream) when known-unsafe combinations are detected.
@@ -151,6 +157,7 @@ for r in (
     calendar_api_router,
     email_accounts_api_router,
     organization_email_router,
+    knowledge_router,
 ):
     app.include_router(r, prefix=settings.API_PREFIX)
 

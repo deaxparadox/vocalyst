@@ -218,3 +218,64 @@ def test_check_verification_status_maps_pending():
 
     assert result.verification_status == STATUS_PENDING
     assert result.verified_at is None
+
+
+def test_send_test_email_requires_verified_sender():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_PENDING)
+
+    with patch.object(OrganizationEmailRepository, "get_for_org", return_value=row):
+        with pytest.raises(ValueError, match="must be verified"):
+            OrganizationEmailService.send_test_email(
+                db, org_id, "recipient@example.com"
+            )
+
+
+def test_send_test_email_requires_sender_email():
+    db = MagicMock()
+    with patch.object(OrganizationEmailRepository, "get_for_org", return_value=None):
+        with pytest.raises(ValueError, match="No sender email"):
+            OrganizationEmailService.send_test_email(
+                db, uuid.uuid4(), "recipient@example.com"
+            )
+
+
+def test_send_test_email_calls_org_mailer():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_VERIFIED)
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch(
+            "modules.organization_email.service.send_org_email"
+        ) as send_mock,
+    ):
+        OrganizationEmailService.send_test_email(
+            db, org_id, "Recipient@Example.com"
+        )
+
+    send_mock.assert_called_once()
+    _, kwargs = send_mock.call_args
+    assert kwargs["from_name"] == "Nolimit Gaming"
+    assert kwargs["from_email"] == "info@nolimitgaming.bet"
+    assert kwargs["to"] == "recipient@example.com"
+
+
+def test_send_test_email_surfaces_smtp_failure():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_VERIFIED)
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch(
+            "modules.organization_email.service.send_org_email",
+            side_effect=RuntimeError("SMTP boom"),
+        ),
+    ):
+        with pytest.raises(RuntimeError, match="Test email send failed"):
+            OrganizationEmailService.send_test_email(
+                db, org_id, "recipient@example.com"
+            )

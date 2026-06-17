@@ -47,3 +47,11 @@ class VerificationStatusOut(BaseModel):
     last_verification_check_at: datetime | None = None
     verification_error: str | None = None
     verified_at: datetime | None = None
+
+
+class OrganizationEmailTestSend(BaseModel):
+    to_email: EmailStr
+
+
+class OrganizationEmailTestSendOut(BaseModel):
+    sent: bool = True

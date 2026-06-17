@@ -12,6 +12,7 @@ import {
   saveEmailSettings,
   verifyEmail,
   getVerificationStatus,
+  sendTestEmail,
   type VerificationStatus,
 } from "@/services/organizationEmail";
 
@@ -68,6 +69,8 @@ export default function EmailSettingsCard() {
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [testRecipient, setTestRecipient] = useState("");
+  const [sendingTest, setSendingTest] = useState(false);
 
   useEffect(() => {
     if (meLoading) return;
@@ -103,6 +106,12 @@ export default function EmailSettingsCard() {
       cancelled = true;
     };
   }, [token, meLoading]);
+
+  useEffect(() => {
+    if (me?.email && !testRecipient) {
+      setTestRecipient(me.email);
+    }
+  }, [me?.email, testRecipient]);
 
   async function save() {
     if (!senderName.trim() || !senderEmail.trim()) {
@@ -149,6 +158,22 @@ export default function EmailSettingsCard() {
       toast.error(err?.response?.data?.detail ?? "Failed to check status");
     } finally {
       setChecking(false);
+    }
+  }
+
+  async function sendTest() {
+    if (!testRecipient.trim()) {
+      toast.error("Recipient email is required");
+      return;
+    }
+    setSendingTest(true);
+    try {
+      await sendTestEmail(testRecipient.trim());
+      toast.success(`Test email sent to ${testRecipient.trim()}`);
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail ?? "Failed to send test email");
+    } finally {
+      setSendingTest(false);
     }
   }
 
@@ -247,6 +272,39 @@ export default function EmailSettingsCard() {
           </Button>
         )}
       </div>
+
+      {status === "verified" && (
+        <div className="space-y-3 pt-2 border-t border-white/[0.05]">
+          <div>
+            <h3 className="text-[13px] font-medium text-white">Send test email</h3>
+            <p className="text-[11px] text-white/35 mt-0.5">
+              Send a one-off message using your verified sender identity.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              id="test-recipient"
+              type="email"
+              value={testRecipient}
+              onChange={(e) => setTestRecipient(e.target.value)}
+              placeholder="recipient@example.com"
+              className="bg-white/[0.03] border-white/[0.08] max-w-sm"
+            />
+            <Button
+              onClick={sendTest}
+              disabled={sendingTest || !testRecipient.trim()}
+              variant="outline"
+              className="border-white/[0.08] shrink-0"
+            >
+              {sendingTest ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                "Send test email"
+              )}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
