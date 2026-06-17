@@ -240,6 +240,8 @@ class DeepgramSTT:
         num_channels: int = 1,
         language: str | None = None,
         interim_results: bool | None = None,
+        endpointing_ms: int | None = None,
+        utterance_end_ms: int | None = None,
     ) -> AsyncIterator[DeepgramSession]:
         """Open a single live transcription session.
 
@@ -250,6 +252,16 @@ class DeepgramSTT:
 
         lang = language or self._language
         interim = interim_results if interim_results is not None else self._interim_results
+        effective_endpointing = (
+            endpointing_ms
+            if endpointing_ms is not None
+            else self._endpointing_ms
+        )
+        effective_utterance_end = (
+            utterance_end_ms
+            if utterance_end_ms is not None
+            else self._utterance_end_ms
+        )
 
         try:
             socket_cm = self._client.listen.v1.connect(
@@ -260,8 +272,8 @@ class DeepgramSTT:
                 channels=num_channels,
                 interim_results=interim,
                 vad_events=self._vad_events,
-                endpointing=self._endpointing_ms,
-                utterance_end_ms=str(self._utterance_end_ms),
+                endpointing=effective_endpointing,
+                utterance_end_ms=str(effective_utterance_end),
                 smart_format=self._smart_format,
                 punctuate=self._punctuate,
             )
@@ -283,6 +295,8 @@ class DeepgramSTT:
             language=lang,
             sample_rate=sample_rate,
             channels=num_channels,
+            endpointing_ms=effective_endpointing,
+            utterance_end_ms=effective_utterance_end,
         )
 
         try:

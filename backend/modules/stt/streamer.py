@@ -30,6 +30,7 @@ from modules.livekit.schema import TokenRequest
 from modules.livekit.service import LiveKitService
 from modules.livekit.transport import AudioTransport
 from modules.stt.deepgram_client import DeepgramSTT, DeepgramSession
+from modules.stt.endpointing import resolve_endpointing
 from modules.stt.exceptions import STTStreamError
 from modules.stt.schema import TranscriptEvent, TranscriptEventKind
 
@@ -89,6 +90,7 @@ class STTSession:
         # in one place.
         self._reopen_session = reopen_session
         self._reconnects = 0
+        self._terminal_failure = False
 
     @property
     def stats(self) -> STTStats:
@@ -101,6 +103,12 @@ class STTSession:
     @property
     def reconnects(self) -> int:
         return self._reconnects
+
+    @property
+    def terminal_failure(self) -> bool:
+        """``True`` when the session ended because reconnect attempts were exhausted."""
+
+        return self._terminal_failure
 
     async def _start_audio_pump(self) -> None:
         self._pump_task = asyncio.create_task(self._pump_audio())
@@ -166,6 +174,7 @@ class STTSession:
                 return
 
             if not await self._reconnect():
+                self._terminal_failure = True
                 return
 
     async def _reconnect(self) -> bool:
@@ -216,6 +225,12 @@ class STTSession:
             room=self._room,
             attempts=max_attempts,
         )
+        log.info(
+            "STT_FAILURE",
+            room=self._room,
+            reason="reconnect_exhausted",
+            attempts=max_attempts,
+        )
         return False
 
     async def close(self) -> None:
@@ -261,11 +276,13 @@ class STTStreamer:
         livekit: LiveKitService,
         agent_identity: str | None = None,
         agent_name: str | None = None,
+        default_phone_mode: bool = False,
     ) -> None:
         self._stt = stt
         self._livekit = livekit
         self._agent_identity = agent_identity or settings.DEEPGRAM_STT_AGENT_IDENTITY
         self._agent_name = agent_name or settings.DEEPGRAM_STT_AGENT_NAME
+        self._default_phone_mode = default_phone_mode
 
     @property
     def agent_identity(self) -> str:
@@ -284,6 +301,7 @@ class STTStreamer:
         agent_identity: str | None = None,
         agent_name: str | None = None,
         ignore_identities: set[str] | None = None,
+        phone_mode: bool | None = None,
     ) -> AsyncIterator[STTSession]:
         """Yield a live :class:`STTSession` for ``room``.
 
@@ -297,6 +315,12 @@ class STTStreamer:
         name = agent_name or self._agent_name
         rate = sample_rate or self.DEFAULT_SAMPLE_RATE
         channels = num_channels or self.DEFAULT_CHANNELS
+        effective_phone_mode = (
+            phone_mode
+            if phone_mode is not None
+            else self._default_phone_mode
+        )
+        endpointing = resolve_endpointing(phone_mode=effective_phone_mode)
 
         token = self._livekit.generate_token(
             TokenRequest(
@@ -325,6 +349,8 @@ class STTStreamer:
             num_channels=channels,
             language=language,
             interim_results=interim_results,
+            endpointing_ms=endpointing.endpointing_ms,
+            utterance_end_ms=endpointing.utterance_end_ms,
         ) as deepgram:
 
             async def _reopen() -> DeepgramSession:
@@ -341,6 +367,8 @@ class STTStreamer:
                     num_channels=channels,
                     language=language,
                     interim_results=interim_results,
+                    endpointing_ms=endpointing.endpointing_ms,
+                    utterance_end_ms=endpointing.utterance_end_ms,
                 )
                 # The context manager yields a session; ``__aenter__``
                 # opens the socket and starts the reader task. We
@@ -361,6 +389,9 @@ class STTStreamer:
                 room=room,
                 target=target_participant,
                 sample_rate=rate,
+                phone_mode=effective_phone_mode,
+                endpointing_ms=endpointing.endpointing_ms,
+                utterance_end_ms=endpointing.utterance_end_ms,
             )
             try:
                 yield session

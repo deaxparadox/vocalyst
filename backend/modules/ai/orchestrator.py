@@ -144,6 +144,12 @@ class _LoopState:
     speak_task: asyncio.Task | None = None
     last_user_finals: list[str] = field(default_factory=list)
     last_barge_in_at: float = 0.0  # monotonic seconds (cooldown)
+    # Opening greeting gate — blocks user-turn processing until the scripted
+    # opener has finished playing (see _await_human_then_open).
+    opening_in_progress: bool = False
+    opening_complete: bool = False
+    buffered_user_finals: list[str] = field(default_factory=list)
+    last_speak_succeeded: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -418,6 +424,11 @@ class ConversationOrchestrator:
                     await self._state_machine.transition(
                         ConversationState.ENDED, reason="run_exit"
                     )
+                    log.info(
+                        "CALL_CLEANUP",
+                        call_id=self._call_id,
+                        room=self._room,
+                    )
 
         duration_ms = (
             int((time.perf_counter() - self._call_started_at) * 1000)
@@ -498,6 +509,7 @@ class ConversationOrchestrator:
         """
 
         if not self._opening_line:
+            self._state.opening_complete = True
             return
 
         waiter = getattr(tts_session, "wait_for_human", None)
@@ -537,7 +549,77 @@ class ConversationOrchestrator:
         await self._set_meeting_status(
             MEETING_STATUS_NOT_BOOKED, reason="opening_line"
         )
-        await self._safe_speak(tts_session, self._opening_line, source="opening")
+        self._state.opening_in_progress = True
+        log.info(
+            "OPENING_STARTED",
+            call_id=self._call_id,
+            room=self._room,
+            chars=len(self._opening_line),
+        )
+        try:
+            await self._safe_speak(
+                tts_session, self._opening_line, source="opening"
+            )
+            await self._await_speak_task()
+            if self._state.last_speak_succeeded:
+                await self._ai.record_opening_greeting(
+                    call_id=self._call_id,
+                    text=self._opening_line,
+                )
+        finally:
+            self._state.opening_in_progress = False
+            self._state.opening_complete = True
+            log.info(
+                "OPENING_COMPLETED",
+                call_id=self._call_id,
+                room=self._room,
+                buffered_count=len(self._state.buffered_user_finals),
+            )
+            await self._flush_buffered_user_turns(tts_session)
+
+    async def _await_speak_task(self) -> None:
+        """Wait for the in-flight :meth:`_safe_speak` task to finish."""
+
+        task = self._state.speak_task
+        if task is None:
+            return
+        try:
+            await task
+        except (asyncio.CancelledError, Exception):
+            # Errors are already logged inside the speak runner.
+            pass
+
+    async def _flush_buffered_user_turns(
+        self, tts_session: TTSSession
+    ) -> None:
+        """Process user finals that arrived while the opening was playing."""
+
+        while self._state.buffered_user_finals:
+            text = self._state.buffered_user_finals.pop(0)
+            log.info(
+                "BUFFERED_TRANSCRIPT_PROCESSED",
+                call_id=self._call_id,
+                chars=len(text),
+                remaining_buffered=len(self._state.buffered_user_finals),
+            )
+            await self._handle_user_turn(tts_session, text)
+
+    async def _handle_user_final_transcript(
+        self, tts_session: TTSSession, text: str
+    ) -> None:
+        """Route a FINAL transcript — buffer during opening, else handle."""
+
+        self._state.last_user_finals.append(text)
+        if self._state.opening_in_progress:
+            self._state.buffered_user_finals.append(text)
+            log.info(
+                "USER_TRANSCRIPT_BUFFERED",
+                call_id=self._call_id,
+                chars=len(text),
+                buffered_count=len(self._state.buffered_user_finals),
+            )
+            return
+        await self._handle_user_turn(tts_session, text)
 
     # ------------------------------------------------------------------
     # Meeting status (PLACEHOLDER — no real scheduling)
@@ -581,11 +663,29 @@ class ConversationOrchestrator:
         tts_session: TTSSession,
     ) -> None:
         idle_deadline = time.monotonic() + self._idle_timeout_seconds
+        events_iter = stt_session.events().__aiter__()
 
         try:
-            async for event in stt_session.events():
-                if self._stop.is_set():
+            while not self._stop.is_set():
+                remaining = idle_deadline - time.monotonic()
+                if remaining <= 0:
+                    await self._shutdown_event_loop(
+                        tts_session, reason="idle_timeout"
+                    )
                     return
+
+                try:
+                    event = await asyncio.wait_for(
+                        events_iter.__anext__(),
+                        timeout=remaining,
+                    )
+                except asyncio.TimeoutError:
+                    await self._shutdown_event_loop(
+                        tts_session, reason="idle_timeout"
+                    )
+                    return
+                except StopAsyncIteration:
+                    break
 
                 # Refresh idle deadline on any speech-related event.
                 if event.kind in (
@@ -633,21 +733,21 @@ class ConversationOrchestrator:
                         chars=len(text),
                         confidence=event.confidence,
                     )
-                    self._state.last_user_finals.append(text)
-                    await self._handle_user_turn(tts_session, text)
-
-                # Idle bail-out
-                if time.monotonic() > idle_deadline:
-                    log.info(
-                        "ai.orchestrator.idle_timeout",
-                        call_id=self._call_id,
-                        seconds=self._idle_timeout_seconds,
+                    await self._handle_user_final_transcript(
+                        tts_session, text
                     )
-                    return
+
+            if not self._stop.is_set() and getattr(
+                stt_session, "terminal_failure", False
+            ):
+                await self._shutdown_event_loop(
+                    tts_session,
+                    reason="stt_session_ended",
+                    speak_recovery=True,
+                )
         except asyncio.CancelledError:
             raise
-        except Exception:
-            # Loop-level failure (e.g. STT session unrecoverable).
+        except Exception as exc:
             self._stats.stt_errors += 1
             self._health.get("stt").record_fatal(
                 Exception("event loop crashed; see exception log")
@@ -655,6 +755,57 @@ class ConversationOrchestrator:
             log.exception(
                 "ai.orchestrator.loop_failed", call_id=self._call_id
             )
+            if not self._stop.is_set():
+                await self._shutdown_event_loop(
+                    tts_session,
+                    reason="stt_loop_crashed",
+                    speak_recovery=True,
+                )
+
+    async def _shutdown_event_loop(
+        self,
+        tts_session: TTSSession,
+        *,
+        reason: str,
+        speak_recovery: bool = False,
+    ) -> None:
+        """Terminate the live loop and unblock :meth:`run` / the agent runner."""
+
+        if reason == "idle_timeout":
+            log.info(
+                "CALL_TIMEOUT",
+                call_id=self._call_id,
+                room=self._room,
+                seconds=self._idle_timeout_seconds,
+            )
+            log.info(
+                "ai.orchestrator.idle_timeout",
+                call_id=self._call_id,
+                seconds=self._idle_timeout_seconds,
+            )
+        elif reason in ("stt_session_ended", "stt_loop_crashed"):
+            log.info(
+                "STT_FAILURE",
+                call_id=self._call_id,
+                room=self._room,
+                reason=reason,
+            )
+
+        if speak_recovery and not self._stop.is_set():
+            try:
+                await self._enter_recovery(
+                    tts_session,
+                    fallback_text=settings.AI_RECOVERY_PIPELINE_FALLBACK_TEXT,
+                    origin="stt",
+                )
+            except Exception:  # noqa: BLE001 — never block shutdown
+                log.warning(
+                    "ai.orchestrator.stt_recovery_failed",
+                    call_id=self._call_id,
+                    reason=reason,
+                )
+
+        self.stop()
 
     # ------------------------------------------------------------------
     # Barge-in
@@ -681,6 +832,8 @@ class ConversationOrchestrator:
         sent (resulting in silent turns).
         """
 
+        if self._state.opening_in_progress:
+            return True
         if not self._is_phone_call or settings.PHONE_CALL_BARGE_IN_ENABLED:
             return False
         # Suppress when orchestrator is in AI_SPEAKING state OR TTS is actively
@@ -946,6 +1099,12 @@ class ConversationOrchestrator:
         origin: str,
     ) -> None:
         self._stats.recoveries_attempted += 1
+        log.info(
+            "RECOVERY_TRIGGERED",
+            call_id=self._call_id,
+            room=self._room,
+            origin=origin,
+        )
         await self._state_machine.transition(
             ConversationState.RECOVERY, reason=f"recover:{origin}"
         )
@@ -984,6 +1143,7 @@ class ConversationOrchestrator:
         """Run TTSSession.speak in a task so the event loop can interrupt it."""
 
         await self._cleanup_speak_task(tts_session)
+        self._state.last_speak_succeeded = False
         if self.state != ConversationState.AI_SPEAKING:
             await self._state_machine.transition(
                 ConversationState.AI_SPEAKING, reason=f"speak:{source}"
@@ -1071,6 +1231,7 @@ class ConversationOrchestrator:
                     pump_elapsed_ms=int((time.monotonic() - tts_started) * 1000),
                     audio_duration_ms=audio_duration_ms,
                 )
+                self._state.last_speak_succeeded = True
             except BargeInInterrupted as exc:
                 partial = getattr(exc, "partial", None)
                 bytes_streamed = (
@@ -1094,22 +1255,67 @@ class ConversationOrchestrator:
                     call_id=self._call_id,
                     source=source,
                 )
+                self._state.last_speak_succeeded = False
             except TTSError as exc:
                 self._stats.tts_errors += 1
                 self._health.get("tts").record_failure(exc)
+                log.info(
+                    "TTS_FAILURE",
+                    call_id=self._call_id,
+                    room=self._room,
+                    source=source,
+                    error_type=type(exc).__name__,
+                )
                 log.warning(
                     "ai.orchestrator.tts_failed",
                     call_id=self._call_id,
                     error=str(exc),
                 )
+                self._state.last_speak_succeeded = False
+                if source in ("ai_reply", "booking"):
+                    self._state.speak_task = None
+                    try:
+                        await self._enter_recovery(
+                            tts_session,
+                            fallback_text=settings.AI_RECOVERY_PIPELINE_FALLBACK_TEXT,
+                            origin="tts",
+                        )
+                    except Exception:  # noqa: BLE001
+                        log.warning(
+                            "ai.orchestrator.tts_recovery_failed",
+                            call_id=self._call_id,
+                            source=source,
+                        )
             except Exception as exc:  # noqa: BLE001
                 self._stats.tts_errors += 1
                 self._health.get("tts").record_failure(exc)
+                log.info(
+                    "TTS_FAILURE",
+                    call_id=self._call_id,
+                    room=self._room,
+                    source=source,
+                    error_type=type(exc).__name__,
+                )
                 log.warning(
                     "ai.orchestrator.tts_failed_unknown",
                     call_id=self._call_id,
                     error=str(exc),
                 )
+                self._state.last_speak_succeeded = False
+                if source in ("ai_reply", "booking"):
+                    self._state.speak_task = None
+                    try:
+                        await self._enter_recovery(
+                            tts_session,
+                            fallback_text=settings.AI_RECOVERY_PIPELINE_FALLBACK_TEXT,
+                            origin="tts",
+                        )
+                    except Exception:  # noqa: BLE001
+                        log.warning(
+                            "ai.orchestrator.tts_recovery_failed",
+                            call_id=self._call_id,
+                            source=source,
+                        )
             finally:
                 # Done speaking → ready for next user turn (unless the
                 # loop already flipped us into another state).

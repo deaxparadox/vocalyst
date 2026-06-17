@@ -245,6 +245,50 @@ class AIService:
         )
         return snapshot
 
+    async def record_opening_greeting(
+        self,
+        *,
+        call_id: str,
+        text: str,
+    ) -> bool:
+        """Persist the scripted opening line as the first assistant turn.
+
+        Idempotent: no-ops when the greeting was already recorded or when
+        ``text`` is empty. Returns ``True`` when a new history row was written.
+
+        Storage path: Redis ``ai:mem:{call_id}:history`` via
+        :meth:`ConversationMemory.record_assistant_turn`.
+        """
+
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return False
+
+        history = await self._memory.get_history(call_id)
+        for message in history:
+            meta = message.metadata or {}
+            if (
+                message.role == MessageRole.ASSISTANT
+                and meta.get("source") == "opening"
+            ):
+                log.info(
+                    "ai.opening_greeting.already_recorded",
+                    call_id=call_id,
+                )
+                return False
+
+        await self._memory.record_assistant_turn(
+            call_id,
+            cleaned,
+            metadata={"source": "opening", "scripted": True},
+        )
+        log.info(
+            "ai.opening_greeting.recorded",
+            call_id=call_id,
+            chars=len(cleaned),
+        )
+        return True
+
     def _upsert_call_row(
         self,
         *,

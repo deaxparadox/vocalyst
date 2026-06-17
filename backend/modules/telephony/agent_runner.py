@@ -25,7 +25,7 @@ from modules.ai.orchestrator import ConversationOrchestrator
 from modules.livekit.dependencies import get_livekit_service
 from modules.livekit.exceptions import LiveKitError
 from modules.livekit.schema import CreateRoomRequest
-from modules.stt.dependencies import get_stt_streamer
+from modules.stt.dependencies import get_phone_stt_streamer
 from modules.tts.dependencies import get_streamer as get_tts_streamer
 
 log = get_logger("telephony.agent_runner")
@@ -120,7 +120,7 @@ class CallAgentRunner:
         )
         livekit = get_livekit_service()
         ai = get_ai_service()
-        stt_streamer = get_stt_streamer()
+        stt_streamer = get_phone_stt_streamer()
         tts_streamer = get_tts_streamer()
 
         # Idempotent room create — the orchestrator's STT/TTS sessions

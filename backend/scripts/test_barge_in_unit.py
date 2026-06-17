@@ -149,11 +149,25 @@ class _FakeAIService:
         self.finalize_called = 0
         self._fail_n_turns = fail_n_turns
         self._raised = 0
+        self.opening_greeting_calls: list[str] = []
+        self.history_at_turn_start: list[tuple[str, str]] = []
 
     async def start_call(self, **kwargs):
         self.start_called += 1
 
+    async def record_opening_greeting(self, *, call_id: str, text: str) -> bool:
+        cleaned = (text or "").strip()
+        if not cleaned:
+            return False
+        if cleaned in self.opening_greeting_calls:
+            return False
+        self.opening_greeting_calls.append(cleaned)
+        return True
+
     async def respond_turn(self, **kwargs):
+        self.history_at_turn_start = [
+            ("assistant", line) for line in self.opening_greeting_calls
+        ]
         self.turn_calls += 1
         if self._raised < self._fail_n_turns:
             self._raised += 1
@@ -726,6 +740,419 @@ class OrchestratorIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 orch.stop()
 
         self.assertGreaterEqual(orch.stats.barge_ins, 1)
+
+
+class OpeningGateTests(unittest.IsolatedAsyncioTestCase):
+    """Opening greeting must finish before user turns are processed."""
+
+    OPENING = (
+        "Hi, this is Alex from Acme Corporation. "
+        "I'm calling about your inquiry."
+    )
+
+    async def _run_with_opening(
+        self,
+        events: list[TranscriptEvent],
+        *,
+        opening_line: str | None = None,
+        is_phone_call: bool = True,
+    ):
+        from modules.ai.orchestrator import ConversationOrchestrator
+
+        ai = _FakeAIService()
+        tts_session = _SlowOpeningTTSSession()
+        tts_streamer = _FakeTTSStreamer(tts_session)
+        stt_session = _FakeSTTSession(events)
+        stt_streamer = _FakeSTTStreamer(stt_session)
+
+        orch = ConversationOrchestrator(
+            ai=ai,  # type: ignore[arg-type]
+            stt_streamer=stt_streamer,  # type: ignore[arg-type]
+            tts_streamer=tts_streamer,  # type: ignore[arg-type]
+            room="r-opening",
+            call_id="c-opening",
+            opening_line=opening_line,
+            idle_timeout_seconds=3.0,
+            publish_metrics=False,
+            is_phone_call=is_phone_call,
+        )
+
+        async with orch.run():
+            await asyncio.sleep(1.5)
+            orch.stop()
+        return orch, ai, tts_session
+
+    async def test_opening_completes_before_first_gpt_turn(self):
+        events = [
+            TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="hello",
+                is_final=True,
+                ts_ms=50,
+            ),
+        ]
+        orch, ai, tts = await self._run_with_opening(
+            events, opening_line=self.OPENING
+        )
+        self.assertTrue(orch._state.opening_complete)
+        self.assertEqual(tts.interrupt_count, 0)
+        self.assertGreaterEqual(len(tts.spoken), 1)
+        self.assertEqual(tts.spoken[0], self.OPENING)
+        self.assertEqual(ai.turn_calls, 1)
+        self.assertEqual(orch.stats.turns, 1)
+
+    async def test_opening_not_interrupted_when_caller_speaks(self):
+        """FINAL during the greeting must not cut off the opening TTS."""
+        events = [
+            TranscriptEvent(
+                kind=TranscriptEventKind.SPEECH_STARTED, ts_ms=20
+            ),
+            TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="hello",
+                is_final=True,
+                ts_ms=40,
+            ),
+            TranscriptEvent(
+                kind=TranscriptEventKind.PARTIAL,
+                text="hi",
+                is_final=False,
+                ts_ms=60,
+            ),
+        ]
+        orch, ai, tts = await self._run_with_opening(
+            events, opening_line=self.OPENING
+        )
+        self.assertEqual(tts.interrupt_count, 0)
+        self.assertEqual(tts.spoken[0], self.OPENING)
+        self.assertEqual(ai.turn_calls, 1)
+
+    async def test_buffered_transcript_processed_after_opening(self):
+        from modules.ai.orchestrator import ConversationOrchestrator
+
+        ai = _FakeAIService()
+        tts_session = _FakeTTSSession()
+        tts_streamer = _FakeTTSStreamer(tts_session)
+        stt_streamer = _FakeSTTStreamer(_FakeSTTSession([]))
+
+        orch = ConversationOrchestrator(
+            ai=ai,  # type: ignore[arg-type]
+            stt_streamer=stt_streamer,  # type: ignore[arg-type]
+            tts_streamer=tts_streamer,  # type: ignore[arg-type]
+            room="r-buf",
+            call_id="c-buf",
+            opening_line=self.OPENING,
+            idle_timeout_seconds=2.0,
+            publish_metrics=False,
+        )
+        orch._state.opening_in_progress = True
+        await orch._handle_user_final_transcript(tts_session, "hello there")
+        self.assertEqual(len(orch._state.buffered_user_finals), 1)
+        self.assertEqual(ai.turn_calls, 0)
+
+        orch._state.opening_in_progress = False
+        orch._state.opening_complete = True
+        await orch._flush_buffered_user_turns(tts_session)
+        self.assertEqual(ai.turn_calls, 1)
+        self.assertEqual(orch._state.buffered_user_finals, [])
+
+    async def test_no_opening_line_skips_gate(self):
+        events = [
+            TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="hello",
+                is_final=True,
+                ts_ms=100,
+            ),
+        ]
+        orch, ai, tts = await self._run_with_opening(
+            events, opening_line=None
+        )
+        self.assertTrue(orch._state.opening_complete)
+        self.assertEqual(ai.turn_calls, 1)
+        self.assertEqual(len(tts.spoken), 1)
+        self.assertNotEqual(tts.spoken[0], self.OPENING)
+
+
+class _SlowOpeningTTSSession(_FakeTTSSession):
+    """TTS fake with a longer first utterance to exercise the opening gate."""
+
+    async def speak(
+        self,
+        text: str,
+        *,
+        voice_id: str | None = None,
+        model_id: str | None = None,
+        wait_for_playout: bool = True,
+    ):
+        self._speaking = True
+        try:
+            delay = 0.7 if len(text) > 40 else 0.5
+            await asyncio.sleep(delay)
+            self.spoken.append(text)
+        finally:
+            self._speaking = False
+
+
+class _InterruptingOpeningTTSSession(_FakeTTSSession):
+    """Raises barge-in interruption for long opening utterances."""
+
+    async def speak(
+        self,
+        text: str,
+        *,
+        voice_id: str | None = None,
+        model_id: str | None = None,
+        wait_for_playout: bool = True,
+    ):
+        from modules.tts.streamer import BargeInInterrupted
+
+        if len(text) > 40:
+            self._speaking = True
+            try:
+                raise BargeInInterrupted(partial=None)
+            finally:
+                self._speaking = False
+        return await super().speak(
+            text,
+            voice_id=voice_id,
+            model_id=model_id,
+            wait_for_playout=wait_for_playout,
+        )
+
+
+class OpeningHistoryTests(unittest.IsolatedAsyncioTestCase):
+    """Opening greeting is persisted to assistant history after success."""
+
+    OPENING = OpeningGateTests.OPENING
+
+    async def _run_opening(
+        self,
+        events: list[TranscriptEvent],
+        *,
+        tts_session: _FakeTTSSession,
+    ):
+        from modules.ai.orchestrator import ConversationOrchestrator
+
+        ai = _FakeAIService()
+        tts_streamer = _FakeTTSStreamer(tts_session)
+        stt_session = _FakeSTTSession(events)
+        stt_streamer = _FakeSTTStreamer(stt_session)
+        orch = ConversationOrchestrator(
+            ai=ai,  # type: ignore[arg-type]
+            stt_streamer=stt_streamer,  # type: ignore[arg-type]
+            tts_streamer=tts_streamer,  # type: ignore[arg-type]
+            room="r-opening-history",
+            call_id="c-opening-history",
+            opening_line=self.OPENING,
+            idle_timeout_seconds=3.0,
+            publish_metrics=False,
+            is_phone_call=True,
+        )
+        async with orch.run():
+            await asyncio.sleep(1.5)
+            orch.stop()
+        return orch, ai, tts_session
+
+    async def test_opening_recorded_after_successful_greeting(self):
+        events = [
+            TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="hello",
+                is_final=True,
+                ts_ms=100,
+            ),
+        ]
+        _, ai, _ = await self._run_opening(
+            events, tts_session=_SlowOpeningTTSSession()
+        )
+        self.assertEqual(ai.opening_greeting_calls, [self.OPENING])
+
+    async def test_interrupted_opening_not_recorded(self):
+        events: list[TranscriptEvent] = []
+        _, ai, tts = await self._run_opening(
+            events, tts_session=_InterruptingOpeningTTSSession()
+        )
+        self.assertEqual(ai.opening_greeting_calls, [])
+        self.assertEqual(tts.spoken, [])
+
+    async def test_first_gpt_turn_includes_opening_in_context(self):
+        events = [
+            TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="yes hello",
+                is_final=True,
+                ts_ms=100,
+            ),
+        ]
+        _, ai, _ = await self._run_opening(
+            events, tts_session=_SlowOpeningTTSSession()
+        )
+        self.assertEqual(ai.turn_calls, 1)
+        self.assertEqual(
+            ai.history_at_turn_start,
+            [("assistant", self.OPENING)],
+        )
+
+    async def test_opening_recorded_only_once(self):
+        ai = _FakeAIService()
+        first = await ai.record_opening_greeting(
+            call_id="c1", text=self.OPENING
+        )
+        second = await ai.record_opening_greeting(
+            call_id="c1", text=self.OPENING
+        )
+        self.assertTrue(first)
+        self.assertFalse(second)
+        self.assertEqual(ai.opening_greeting_calls, [self.OPENING])
+
+
+class _HangingSTTSession:
+    """Never yields STT events — exercises idle watchdog timeout."""
+
+    async def events(self):
+        await asyncio.Event().wait()
+        yield TranscriptEvent(  # pragma: no cover
+            kind=TranscriptEventKind.FINAL,
+            text="never",
+            is_final=True,
+            ts_ms=1,
+        )
+
+
+class _ExhaustedSTTSession:
+    """Simulates STT reconnect exhaustion (terminal session failure)."""
+
+    terminal_failure = True
+    reconnects = 3
+
+    async def events(self):
+        if False:
+            yield TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="x",
+                is_final=True,
+                ts_ms=1,
+            )
+
+
+class _AlwaysFailingTTSSession(_FakeTTSSession):
+    async def speak(
+        self,
+        text: str,
+        *,
+        voice_id: str | None = None,
+        model_id: str | None = None,
+        wait_for_playout: bool = True,
+    ):
+        from modules.tts.exceptions import TTSError
+
+        raise TTSError("simulated tts failure")
+
+
+class _FailingReplyTTSSession(_FakeTTSSession):
+    """Fails TTS for GPT replies only; recovery / opening lines succeed."""
+
+    async def speak(
+        self,
+        text: str,
+        *,
+        voice_id: str | None = None,
+        model_id: str | None = None,
+        wait_for_playout: bool = True,
+    ):
+        if text.startswith("reply #"):
+            from modules.tts.exceptions import TTSError
+
+            raise TTSError("simulated reply tts failure")
+        return await super().speak(
+            text,
+            voice_id=voice_id,
+            model_id=model_id,
+            wait_for_playout=wait_for_playout,
+        )
+
+
+class CallReliabilityTests(unittest.IsolatedAsyncioTestCase):
+    async def _run_orch(
+        self,
+        *,
+        stt_session,
+        tts_session: _FakeTTSSession,
+        idle_timeout_seconds: float = 2.0,
+        opening_line: str | None = None,
+    ):
+        from modules.ai.orchestrator import ConversationOrchestrator
+
+        ai = _FakeAIService()
+        orch = ConversationOrchestrator(
+            ai=ai,  # type: ignore[arg-type]
+            stt_streamer=_FakeSTTStreamer(stt_session),  # type: ignore[arg-type]
+            tts_streamer=_FakeTTSStreamer(tts_session),  # type: ignore[arg-type]
+            room="r-reliability",
+            call_id="c-reliability",
+            opening_line=opening_line,
+            idle_timeout_seconds=idle_timeout_seconds,
+            publish_metrics=False,
+        )
+        async with orch.run():
+            await asyncio.wait_for(orch._stop.wait(), timeout=5.0)
+        await asyncio.sleep(0.6)
+        return orch, ai
+
+    async def test_idle_timeout_signals_stop_and_finalizes(self):
+        _, ai = await self._run_orch(
+            stt_session=_HangingSTTSession(),
+            tts_session=_FakeTTSSession(),
+            idle_timeout_seconds=0.15,
+        )
+        self.assertEqual(ai.finalize_called, 1)
+
+    async def test_stt_session_end_signals_stop(self):
+        orch, ai = await self._run_orch(
+            stt_session=_ExhaustedSTTSession(),
+            tts_session=_FakeTTSSession(),
+            idle_timeout_seconds=3.0,
+        )
+        self.assertTrue(orch._stop.is_set())
+        self.assertEqual(ai.finalize_called, 1)
+        self.assertGreaterEqual(orch.stats.recoveries_attempted, 1)
+
+    async def test_tts_failure_triggers_recovery_line(self):
+        events = [
+            TranscriptEvent(
+                kind=TranscriptEventKind.FINAL,
+                text="hello",
+                is_final=True,
+                ts_ms=100,
+            ),
+        ]
+        tts = _FailingReplyTTSSession()
+        from modules.ai.orchestrator import ConversationOrchestrator
+
+        ai = _FakeAIService()
+        orch = ConversationOrchestrator(
+            ai=ai,  # type: ignore[arg-type]
+            stt_streamer=_FakeSTTStreamer(_FakeSTTSession(events)),  # type: ignore[arg-type]
+            tts_streamer=_FakeTTSStreamer(tts),  # type: ignore[arg-type]
+            room="r-reliability",
+            call_id="c-reliability",
+            opening_line=None,
+            idle_timeout_seconds=2.0,
+            publish_metrics=False,
+        )
+        async with orch.run():
+            await asyncio.sleep(2.5)
+            orch.stop()
+        self.assertEqual(ai.turn_calls, 1)
+        self.assertGreaterEqual(orch.stats.recoveries_attempted, 1)
+        self.assertTrue(
+            any(
+                "lost you" in line.lower() or "brief issue" in line.lower()
+                for line in tts.spoken
+            ),
+            msg=f"recovery line not spoken: {tts.spoken}",
+        )
 
 
 if __name__ == "__main__":

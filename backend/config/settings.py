@@ -98,8 +98,13 @@ class Settings(BaseSettings):
     DEEPGRAM_LANGUAGE: str = "en"
     DEEPGRAM_INTERIM_RESULTS: bool = True
     DEEPGRAM_VAD_EVENTS: bool = True
+    # Browser / low-latency test rooms — shorter silence before a FINAL.
     DEEPGRAM_ENDPOINTING_MS: int = 300
     DEEPGRAM_UTTERANCE_END_MS: int = 1000
+    # PSTN phone calls — longer pauses before Deepgram closes a turn so brief
+    # mid-sentence gaps do not trigger a premature agent reply.
+    DEEPGRAM_PHONE_ENDPOINTING_MS: int = 750
+    DEEPGRAM_PHONE_UTTERANCE_END_MS: int = 1750
     DEEPGRAM_SMART_FORMAT: bool = True
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"
