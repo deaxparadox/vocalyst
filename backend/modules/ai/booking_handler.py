@@ -381,7 +381,7 @@ class BookingHandler:
         # Verify the calendar integration is reachable before entering the flow
         db = SessionLocal()
         try:
-            self._cal.get_integration(db, state.org_id if state.org_id else None)  # type: ignore[arg-type]
+            self._cal.get_integration(db, uuid.UUID(state.org_id))
         except NoCalendarError:
             log.warning(
                 "BOOKING_FAILED",

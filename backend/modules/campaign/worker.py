@@ -280,6 +280,8 @@ def _internal_dispatch_url() -> str:
 
 def _dial_extra_context(dial: dict) -> dict:
     extra_ctx: dict = {}
+    if dial.get("lead_name"):
+        extra_ctx["lead_name"] = dial["lead_name"]
     if dial.get("lead_email"):
         extra_ctx["lead_email"] = dial["lead_email"]
     if dial.get("timezone"):

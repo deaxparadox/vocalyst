@@ -90,7 +90,7 @@ class SafeCalendarService:
             html_link="dry-run://calendar-event-not-created",
             start_iso=start.astimezone(timezone.utc).isoformat(),
             end_iso=end.astimezone(timezone.utc).isoformat(),
-            start_display=local.strftime("%-I:%M %p, %B %-d"),
+            start_display=f"{local.strftime('%I').lstrip('0') or '12'}:{local.strftime('%M %p, %B')} {local.day}",
             title=kwargs.get("title") or "Meeting",
         )
 

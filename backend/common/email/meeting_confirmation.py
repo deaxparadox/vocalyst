@@ -19,14 +19,20 @@ log = get_logger("email.meeting_confirmation")
 def _format_dt(dt: Optional[datetime], tz_name: str) -> str:
     if dt is None:
         return "your scheduled time"
+
+    def _fmt(d: datetime, suffix: str) -> str:
+        hour = d.strftime("%I").lstrip("0") or "12"
+        day = str(d.day)
+        return f"{d.strftime('%A, %B')} {day} at {hour}:{d.strftime('%M %p')} {suffix}"
+
     try:
         import zoneinfo
         tz = zoneinfo.ZoneInfo(tz_name)
         local = dt.astimezone(tz)
-        return local.strftime("%A, %B %-d at %-I:%M %p %Z")
+        return _fmt(local, local.strftime("%Z"))
     except Exception:
         utc = dt.astimezone(timezone.utc)
-        return utc.strftime("%A, %B %-d at %-I:%M %p UTC")
+        return _fmt(utc, "UTC")
 
 
 def _build_html(

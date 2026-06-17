@@ -62,7 +62,9 @@ def _format_display(dt: datetime, tz_name: str) -> str:
         local = dt.astimezone(tz)
     except Exception:
         local = dt.astimezone(timezone.utc)
-    return local.strftime("%-I:%M %p, %B %-d")
+    hour = local.strftime("%I").lstrip("0") or "12"
+    day = str(local.day)
+    return f"{hour}:{local.strftime('%M %p, %B')} {day}"
 
 
 def _slot_cache_key(org_id: uuid.UUID, date_str: str, duration: int) -> str:
@@ -214,8 +216,15 @@ class CalendarService:
             try:
                 creds.refresh(Request())
             except Exception as exc:
-                log.warning("calendar.token_refresh_failed", calendar_id=row.calendar_id, error=str(exc))
-                raise CalendarAuthError() from exc
+                log.warning(
+                    "calendar.token_refresh_failed",
+                    calendar_id=row.calendar_id,
+                    org_id=str(row.organization_id),
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    client_id=settings.GOOGLE_CLIENT_ID,
+                )
+                raise CalendarAuthError(str(exc)) from exc
 
             # google-auth sets creds.expiry to naive UTC after refresh — keep it naive.
             # Do NOT add tzinfo here; it would break the library's expired check.
