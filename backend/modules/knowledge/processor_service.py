@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -78,11 +79,13 @@ class KnowledgeProcessorService:
 
             embeddings = await self._embedder.embed_texts(chunks)
             if self._pinecone_enabled():
-                await self._pinecone.delete_by_document(
-                    organization_id,
-                    document.knowledge_source_id,
-                    document.id,
-                )
+                # Only delete existing vectors on re-index (skip for brand-new documents)
+                if document.processed_at is not None:
+                    await self._pinecone.delete_by_document(
+                        organization_id,
+                        document.knowledge_source_id,
+                        document.id,
+                    )
                 vectors = [
                     VectorRecord(
                         id=f"{document.id}:{index}",
@@ -167,7 +170,8 @@ class KnowledgeProcessorService:
 
         data, _content_type = await read_knowledge_file(document.storage_key)
         filename = document.filename or document.title
-        return self._parser.extract_text(
+        return await asyncio.to_thread(
+            self._parser.extract_text,
             data,
             filename=filename,
             mime_type=document.mime_type,

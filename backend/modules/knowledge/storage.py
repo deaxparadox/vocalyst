@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from pathlib import Path
 
@@ -93,14 +94,21 @@ async def upload_knowledge_file(
     filename: str,
     data: bytes,
     content_type: str | None,
-) -> str:
+) -> tuple[str, str]:
+    """Upload file and return (storage_key, extracted_text).
+
+    Text extraction runs in a thread to avoid blocking the event loop.
+    The caller should cache the returned text so the file is not parsed twice.
+    """
     validate_knowledge_file_size(len(data))
     safe_name = Path(validate_knowledge_filename(filename)).name
     storage_key = f"knowledge/{organization_id}/{source_id}/{safe_name}"
 
     mime = _guess_content_type(safe_name)
-    # Validate parse compatibility before upload (extension is authoritative).
-    ParserService().extract_text(data, filename=safe_name, mime_type=mime)
+    # Validate parse compatibility and extract text (in thread — CPU-bound).
+    extracted_text: str = await asyncio.to_thread(
+        ParserService().extract_text, data, filename=safe_name, mime_type=mime
+    )
 
     local_root = knowledge_local_storage_root()
     if local_root is not None:
@@ -115,7 +123,7 @@ async def upload_knowledge_file(
             path=str(path),
             size=len(data),
         )
-        return storage_key
+        return storage_key, extracted_text
 
     bucket = settings.s3_knowledge_bucket
     if not bucket:
@@ -148,7 +156,7 @@ async def upload_knowledge_file(
         storage_key=storage_key,
         size=len(data),
     )
-    return storage_key
+    return storage_key, extracted_text
 
 
 async def read_knowledge_file(storage_key: str) -> tuple[bytes, str]:

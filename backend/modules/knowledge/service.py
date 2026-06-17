@@ -74,10 +74,13 @@ class KnowledgeAPIService:
         created_by: uuid.UUID | None,
         data: CreateWebsiteSourceInput,
     ) -> KnowledgeJobResponse:
+        from modules.knowledge.crawl4ai_service import Crawl4AIService
+
         crawler = CrawlerService()
-        if not crawler.is_configured():
+        if not crawler.is_configured() and not Crawl4AIService.is_configured():
             raise KnowledgeConfigError(
-                "Website ingestion is not configured (enable FIRECRAWL and set FIRECRAWL_API_KEY)"
+                "Website ingestion is not configured "
+                "(set CRAWL4AI_ENABLED=true, or enable Firecrawl and set FIRECRAWL_API_KEY)"
             )
 
         try:
@@ -179,7 +182,7 @@ class KnowledgeAPIService:
             ) from exc
 
         mime = (content_type or "").strip() or None
-        storage_key = await upload_knowledge_file(
+        storage_key, extracted_text = await upload_knowledge_file(
             organization_id=organization_id,
             source_id=source.id,
             filename=safe_filename,
@@ -192,6 +195,7 @@ class KnowledgeAPIService:
             "filename": Path(safe_filename).name,
             "mime_type": mime or "",
             "title": doc_title,
+            "text": extracted_text,
         }
         db.flush()
 

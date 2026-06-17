@@ -405,6 +405,7 @@ class KnowledgeIngestionService:
             "filename": resolved_filename,
             "title": resolved_title[:255],
             "mime_type": resolved_mime or "",
+            "text": (extra.get("text") or "").strip(),
         }
 
     @staticmethod
@@ -421,6 +422,8 @@ class KnowledgeIngestionService:
             knowledge_source_id=source.id,
             source_url=upload_meta["storage_key"],
         )
+        cached_text = upload_meta.get("text") or ""
+
         if existing is not None:
             existing.title = upload_meta["title"]
             existing.filename = upload_meta["filename"]
@@ -429,6 +432,8 @@ class KnowledgeIngestionService:
             existing.status = DOCUMENT_STATUS_PENDING
             existing.error_message = None
             existing.processed_at = None
+            if cached_text:
+                existing.extra_data = {**(existing.extra_data or {}), "text": cached_text}
             db.flush()
             return existing
 
@@ -445,5 +450,6 @@ class KnowledgeIngestionService:
             source_url=upload_meta["storage_key"],
             mime_type=upload_meta["mime_type"] or None,
             content_hash=content_hash,
+            extra_data={"text": cached_text} if cached_text else None,
         )
         return KnowledgeDocumentRepository.create(db, document)

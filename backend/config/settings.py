@@ -312,9 +312,9 @@ class Settings(BaseSettings):
     # URLs sent per batch request to Crawl4AI.
     CRAWL4AI_BATCH_SIZE: int = 10
     # Concurrent batch requests in flight at once.
-    CRAWL4AI_WORKERS: int = 3
+    CRAWL4AI_WORKERS: int = 5
     # Seconds to wait for a single crawl task before timing out.
-    CRAWL4AI_TIMEOUT_SECONDS: int = 60
+    CRAWL4AI_TIMEOUT_SECONDS: int = 30
 
     # When True, the campaign execution worker places a real outbound
     # telephony call (Twilio + AMD + voicemail drop) per lead instead of the

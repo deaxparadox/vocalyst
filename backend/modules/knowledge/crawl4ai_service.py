@@ -92,28 +92,28 @@ class Crawl4AIService:
         parsed = urlparse(root_url)
         base = f"{parsed.scheme}://{parsed.netloc}"
 
-        async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
-            for path in _SITEMAP_PATHS:
-                try:
+        async def _try_path(path: str) -> list[str]:
+            try:
+                async with httpx.AsyncClient(follow_redirects=True, timeout=5.0) as client:
                     response = await client.get(f"{base}{path}")
                     if response.status_code != 200:
-                        continue
+                        return []
                     ct = response.headers.get("content-type", "")
                     if "xml" not in ct and "text" not in ct:
-                        continue
-                    urls = self._parse_sitemap_xml(response.text, base, limit)
-                    if urls:
-                        log.info(
-                            "knowledge.crawl4ai.sitemap_found",
-                            path=path,
-                            url_count=len(urls),
-                        )
-                        return urls
-                except Exception:
-                    log.exception(
-                        "knowledge.crawl4ai.sitemap_fetch_error",
-                        sitemap_url=f"{base}{path}",
-                    )
+                        return []
+                    return self._parse_sitemap_xml(response.text, base, limit)
+            except Exception:
+                log.exception(
+                    "knowledge.crawl4ai.sitemap_fetch_error",
+                    sitemap_url=f"{base}{path}",
+                )
+                return []
+
+        results = await asyncio.gather(*(_try_path(p) for p in _SITEMAP_PATHS))
+        for urls in results:
+            if urls:
+                log.info("knowledge.crawl4ai.sitemap_found", url_count=len(urls))
+                return urls
         return []
 
     def _parse_sitemap_xml(self, content: str, base_url: str, limit: int) -> list[str]:
@@ -284,7 +284,7 @@ class Crawl4AIService:
     ) -> list[CrawlPageContent]:
         """Poll GET /task/{task_id} until completed or timed out."""
         deadline = time.monotonic() + settings.CRAWL4AI_TIMEOUT_SECONDS
-        interval = 1.5
+        interval = 0.5
 
         while time.monotonic() < deadline:
             await asyncio.sleep(interval)
@@ -310,8 +310,8 @@ class Crawl4AIService:
                     f"{data.get('error') or 'unknown error'}"
                 )
 
-            # Back off gradually, cap at 5 s
-            interval = min(interval * 1.4, 5.0)
+            # Back off gradually, cap at 2 s
+            interval = min(interval * 1.5, 2.0)
 
         raise CrawlerAPIError(
             f"Crawl4AI task {task_id} timed out after "
