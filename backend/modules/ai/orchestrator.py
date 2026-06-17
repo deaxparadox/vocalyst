@@ -940,12 +940,108 @@ class ConversationOrchestrator:
     # User turn → LLM → TTS
     # ------------------------------------------------------------------
 
+    async def _execute_booking_handler(
+        self, user_text: str
+    ) -> "BookingTurnResult | None":
+        """Run BookingHandler before GPT. Returns None when handler is not wired."""
+
+        from modules.ai.booking_handler import BookingTurnResult
+
+        if self._booking_handler is None:
+            log.info(
+                "BOOKING_HANDLER_SKIPPED",
+                call_id=self._call_id,
+                reason="handler_not_configured",
+            )
+            return None
+
+        log.info(
+            "BOOKING_HANDLER_STARTED",
+            call_id=self._call_id,
+            user_text=user_text,
+        )
+        prior_agent_text = await self._ai.get_last_assistant_text(self._call_id)
+        booking_result = await self._booking_handler.process_turn(
+            call_id=self._call_id,
+            user_text=user_text,
+            agent_text=prior_agent_text,
+            org_id=self._organization_id,
+            lead_id=None,
+            lead_email=self._extra_context.get("lead_email", ""),
+            lead_name=self._extra_context.get("lead_name", ""),
+            timezone=self._extra_context.get("timezone", "UTC"),
+            duration_minutes=int(
+                self._extra_context.get(
+                    "meeting_duration_minutes",
+                    settings.CALENDAR_DEFAULT_DURATION_MINUTES,
+                )
+            ),
+            email_account_id=self._parse_email_account_id(),
+        )
+        if booking_result.consumed:
+            log.info(
+                "BOOKING_HANDLER_CONSUMED",
+                call_id=self._call_id,
+                meeting_booked=booking_result.meeting_booked,
+                calendar_success=booking_result.calendar_success,
+                email_success=booking_result.email_success,
+                has_speak_override=bool(booking_result.speak_override),
+            )
+        else:
+            log.info(
+                "BOOKING_HANDLER_SKIPPED",
+                call_id=self._call_id,
+                reason="not_consumed",
+                meeting_booked=booking_result.meeting_booked,
+            )
+        return booking_result
+
+    async def _speak_booking_result(
+        self,
+        tts_session: TTSSession,
+        user_text: str,
+        booking_result: "BookingTurnResult",
+    ) -> None:
+        """Persist and speak a booking-handler turn; skip GPT entirely."""
+
+        if booking_result.meeting_booked:
+            await self._set_meeting_status(MEETING_STATUS_BOOKED, reason="booked")
+            await self._ai.mark_call_booking_complete(self._call_id)
+
+        spoken = booking_result.speak_override or ""
+        self._stats.turns += 1
+        await self._ai.record_handler_turn(
+            call_id=self._call_id,
+            user_text=user_text,
+            assistant_text=spoken,
+            organization_id=self._organization_id,
+            source="booking",
+        )
+        log.info(
+            "ai.orchestrator.TRANSCRIPT_SAVED",
+            call_id=self._call_id,
+            turn=self._stats.turns,
+            source="booking",
+        )
+        await self._state_machine.transition(
+            ConversationState.AI_SPEAKING, reason="booking_response"
+        )
+        await self._safe_speak(tts_session, spoken, source="booking")
+        if booking_result.end_call:
+            self.stop()
+
     async def _handle_user_turn(
         self, tts_session: TTSSession, user_text: str
     ) -> None:
         await self._state_machine.transition(
             ConversationState.PROCESSING, reason="user_final"
         )
+
+        # --- Booking handler runs BEFORE GPT (verified calendar/email only) ---
+        booking_result = await self._execute_booking_handler(user_text)
+        if booking_result is not None and booking_result.consumed:
+            await self._speak_booking_result(tts_session, user_text, booking_result)
+            return
 
         def _on_llm_retry(attempt: int, exc: BaseException) -> None:
             self._health.get("llm").record_retry(exc)
@@ -1024,39 +1120,13 @@ class ConversationOrchestrator:
             history_length=result.history_length,
         )
 
-        # --- Meeting booking handler (real Google Calendar integration) ---
-        if self._booking_handler is not None:
-            booking_result = await self._booking_handler.process_turn(
-                call_id=self._call_id,
-                user_text=user_text,
-                agent_text=result.reply or "",
-                org_id=self._organization_id,
-                lead_id=None,
-                lead_email=self._extra_context.get("lead_email", ""),
-                lead_name=self._extra_context.get("lead_name", ""),
-                timezone=self._extra_context.get("timezone", "UTC"),
-                duration_minutes=int(
-                    self._extra_context.get(
-                        "meeting_duration_minutes",
-                        settings.CALENDAR_DEFAULT_DURATION_MINUTES,
-                    )
-                ),
-                email_account_id=self._parse_email_account_id(),
-            )
-            if booking_result.meeting_booked:
-                await self._set_meeting_status(MEETING_STATUS_BOOKED, reason="booked")
-            if booking_result.consumed and booking_result.speak_override:
-                await self._state_machine.transition(
-                    ConversationState.AI_SPEAKING, reason="booking_response"
-                )
-                await self._safe_speak(tts_session, booking_result.speak_override, source="booking")
-                return
-        else:
+        if self._booking_handler is None:
             # Fallback: lightweight regex-based detection (no real booking)
+            prior_agent_text = await self._ai.get_last_assistant_text(self._call_id)
             new_status = detect_meeting_status(
                 current=self._meeting_status,
                 user_text=user_text,
-                agent_text=result.reply or "",
+                agent_text=result.reply or prior_agent_text,
             )
             await self._set_meeting_status(new_status, reason="turn")
 
@@ -1078,6 +1148,17 @@ class ConversationOrchestrator:
             await self._safe_speak(
                 tts_session,
                 result.reply,
+            )
+            self.stop()
+            return
+
+        if result.call_complete and result.call_complete_message:
+            await self._state_machine.transition(
+                ConversationState.AI_SPEAKING, reason="call_complete"
+            )
+            await self._safe_speak(
+                tts_session,
+                result.call_complete_message,
             )
             self.stop()
             return

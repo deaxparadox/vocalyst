@@ -152,8 +152,10 @@ class CallAgentRunner:
                 openai_client=ai.openai,
             )
         except Exception as _bh_exc:
-            log.debug(
+            log.error(
                 "telephony.agent_runner.booking_handler_unavailable",
+                call_id=self.call_id,
+                room=self.room_name,
                 reason=str(_bh_exc),
             )
 

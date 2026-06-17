@@ -74,6 +74,8 @@ class BookingState:
     meet_link: Optional[str] = None
     booked_start_display: Optional[str] = None
     html_link: Optional[str] = None
+    calendar_booked: bool = False
+    email_sent_success: bool = False
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), default=str)

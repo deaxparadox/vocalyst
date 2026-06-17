@@ -320,6 +320,9 @@ def render_system_prompt(
         rendered = f"{rendered}\n\n{company_block}"
     if objection_block:
         rendered = f"{rendered}\n\n{objection_block}"
+    workflow = (extra_context or {}).get("workflow_block") if extra_context else None
+    if workflow:
+        rendered = f"{rendered}\n\n{str(workflow).strip()}"
     dynamic = (extra_context or {}).get("dynamic_block") if extra_context else None
     if dynamic:
         rendered = f"{rendered}\n\n{str(dynamic).strip()}"

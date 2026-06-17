@@ -179,6 +179,17 @@ class ConversationMemory:
             log.warning("ai.memory.meta_corrupt", call_id=call_id)
             return {}
 
+    async def get_flow(self, call_id: str):
+        from modules.ai.conversation_flow import ConversationFlowState
+
+        meta = await self.get_meta(call_id)
+        return ConversationFlowState.from_dict(meta.get("conversation_flow"))
+
+    async def save_flow(self, call_id: str, flow) -> None:
+        meta = await self.get_meta(call_id)
+        meta["conversation_flow"] = flow.to_dict()
+        await self.set_meta(call_id, meta)
+
     # ------------------------------------------------------------------
     # Qualification
     # ------------------------------------------------------------------

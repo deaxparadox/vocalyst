@@ -47,6 +47,10 @@ from typing import Optional
 from common.logging import get_logger
 from database.session import SessionLocal
 from modules.ai.booking_intents import detect_booking_intent, extract_slot_preference
+from modules.ai.conversation_flow import (
+    agent_offered_multiple_slots,
+    is_email_request,
+)
 from modules.ai.booking_state import (
     PHASE_ASKING_EMAIL,
     PHASE_ASKING_TIME,
@@ -68,6 +72,11 @@ from modules.calendar.schema import FreeSlot
 from modules.calendar.service import CalendarService
 
 log = get_logger("ai.booking_handler")
+
+_CALENDAR_UNAVAILABLE_MSG = (
+    "Currently our calendar system is unavailable. "
+    "Someone from our team will contact you shortly to confirm a meeting time."
+)
 
 # Maximum times we re-ask for email before giving up
 _MAX_EMAIL_ATTEMPTS = 3
@@ -97,6 +106,52 @@ _MEETING_OFFER_PHRASES = (
 def _is_confirmation(text: str) -> bool:
     t = text.lower().strip()
     return any(w in t for w in _CONFIRM_WORDS)
+
+
+def _user_named_slot(user_text: str, state: BookingState) -> bool:
+    """Return True when the user picked a specific slot from the offered list."""
+
+    lower = user_text.lower().strip()
+    if not lower or not state.suggested_slots:
+        return False
+
+    ordinal_map = {
+        "first": 0,
+        "1st": 0,
+        "one": 0,
+        "second": 1,
+        "2nd": 1,
+        "two": 1,
+        "third": 2,
+        "3rd": 2,
+        "three": 2,
+    }
+    for word, idx in ordinal_map.items():
+        if word in lower and idx < len(state.suggested_slots):
+            return True
+
+    for slot in state.suggested_slots:
+        display = str(slot.get("start_display") or "").lower()
+        if display and any(part in lower for part in display.split() if len(part) > 3):
+            return True
+        start_iso = str(slot.get("start") or "")
+        if start_iso:
+            dt = _parse_dt(start_iso)
+            if dt:
+                weekday = dt.strftime("%A").lower()
+                hour = dt.strftime("%I").lstrip("0")
+                if weekday in lower or (hour and hour in lower):
+                    return True
+
+    # Specific clock time or weekday mentioned
+    if re.search(
+        r"\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+        lower,
+    ):
+        return True
+    if re.search(r"\b\d{1,2}\s*(?::\d{2})?\s*(?:am|pm)\b", lower):
+        return True
+    return False
 
 
 def _agent_offered_meeting(agent_text: str) -> bool:
@@ -176,6 +231,9 @@ class BookingTurnResult:
     booked_start_display: Optional[str] = None
     # Whether the booking phase consumed this turn (skip normal GPT processing)
     consumed: bool = False
+    calendar_success: bool = False
+    email_success: bool = False
+    end_call: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +275,11 @@ class BookingHandler:
         email_account_id: Optional[uuid.UUID] = None,
     ) -> BookingTurnResult:
         if not org_id:
-            return BookingTurnResult()
+            log.warning("BOOKING_FAILED", call_id=call_id, reason="missing_org_id")
+            return BookingTurnResult(
+                speak_override=_CALENDAR_UNAVAILABLE_MSG,
+                consumed=True,
+            )
 
         state = await self._mem.get(call_id)
 
@@ -234,9 +296,17 @@ class BookingHandler:
         state.timezone = timezone or state.timezone or "UTC"
         state.duration_minutes = duration_minutes
 
-        # Terminal phases are no-ops
+        # Terminal phases — still handle email requests after booking
         if state.phase in {PHASE_BOOKED, PHASE_FAILED}:
-            return BookingTurnResult(meeting_booked=(state.phase == PHASE_BOOKED))
+            if state.phase == PHASE_BOOKED and is_email_request(user_text):
+                result = await self._handle_email_request(state)
+                await self._mem.save(call_id, state)
+                return result
+            return BookingTurnResult(
+                meeting_booked=(state.phase == PHASE_BOOKED),
+                calendar_success=state.calendar_booked,
+                email_success=state.email_sent_success,
+            )
 
         # Dispatch — idle and asking_email get extra context args
         if state.phase == PHASE_IDLE:
@@ -250,7 +320,16 @@ class BookingHandler:
                 PHASE_SUGGESTING: self._handle_suggesting,
             }.get(state.phase)
             if handler is None:
-                return BookingTurnResult()
+                log.warning(
+                    "BOOKING_FAILED",
+                    call_id=call_id,
+                    reason="unknown_phase",
+                    phase=state.phase,
+                )
+                return BookingTurnResult(
+                    speak_override=_CALENDAR_UNAVAILABLE_MSG,
+                    consumed=True,
+                )
             result = await handler(state, user_text=user_text)
 
         await self._mem.save(call_id, state)
@@ -266,6 +345,18 @@ class BookingHandler:
         # Context-aware: if the agent offered a meeting and the user confirmed,
         # treat that as booking intent without an extra LLM call.
         if agent_text and _agent_offered_meeting(agent_text) and _is_confirmation(user_text):
+            if agent_offered_multiple_slots(agent_text):
+                log.info(
+                    "booking.AMBIGUOUS_SLOT_CONFIRMATION",
+                    call_id=state.call_id,
+                    user_text=user_text,
+                )
+                return BookingTurnResult(
+                    speak_override=(
+                        "Great — which of those times works better for you?"
+                    ),
+                    consumed=True,
+                )
             intent = "book"
             log.info(
                 "booking.INTENT_DETECTED_CONTEXT_AWARE",
@@ -273,11 +364,18 @@ class BookingHandler:
                 user_text=user_text,
             )
         else:
-            intent = await detect_booking_intent(user_text, self._openai)
+            intent = await detect_booking_intent(
+                user_text, self._openai, call_id=state.call_id
+            )
 
         if intent != "book":
             return BookingTurnResult()
 
+        log.info(
+            "BOOKING_REQUESTED",
+            call_id=state.call_id,
+            user_text=user_text,
+        )
         log.info("booking.INTENT_DETECTED", call_id=state.call_id, user_text=user_text)
 
         # Verify the calendar integration is reachable before entering the flow
@@ -285,6 +383,12 @@ class BookingHandler:
         try:
             self._cal.get_integration(db, state.org_id if state.org_id else None)  # type: ignore[arg-type]
         except NoCalendarError:
+            log.warning(
+                "BOOKING_FAILED",
+                call_id=state.call_id,
+                reason="no_calendar_connected",
+                org_id=state.org_id,
+            )
             log.warning(
                 "booking.NO_CALENDAR_CONNECTED",
                 call_id=state.call_id,
@@ -299,6 +403,12 @@ class BookingHandler:
             )
         except CalendarAuthError:
             log.warning(
+                "BOOKING_FAILED",
+                call_id=state.call_id,
+                reason="calendar_auth_error",
+                org_id=state.org_id,
+            )
+            log.warning(
                 "booking.CALENDAR_AUTH_ERROR",
                 call_id=state.call_id,
                 org_id=state.org_id,
@@ -312,15 +422,27 @@ class BookingHandler:
             )
         except Exception as exc:
             log.warning(
+                "BOOKING_FAILED",
+                call_id=state.call_id,
+                reason="calendar_check_failed",
+                error=str(exc),
+            )
+            log.warning(
                 "booking.calendar_check_failed",
                 call_id=state.call_id,
                 error=str(exc),
             )
-            return BookingTurnResult()
+            return BookingTurnResult(
+                speak_override=_CALENDAR_UNAVAILABLE_MSG,
+                consumed=True,
+            )
         finally:
             db.close()
 
-        # If we don't have the lead's email, collect it before asking for a time
+        # Capture slot from the same utterance when the user names a time.
+        await self._capture_slot_hint(state, user_text=user_text)
+
+        # If we don't have the lead's email, collect it before booking
         if not state.lead_email:
             state.phase = PHASE_ASKING_EMAIL
             log.info("booking.ASKING_EMAIL", call_id=state.call_id)
@@ -333,6 +455,10 @@ class BookingHandler:
             )
 
         state.phase = PHASE_ASKING_TIME
+        slot_result = await self._process_user_slot(state, user_text=user_text)
+        if slot_result is not None:
+            return slot_result
+
         return BookingTurnResult(
             speak_override="Great! What date and time works best for you?",
             consumed=True,
@@ -353,6 +479,10 @@ class BookingHandler:
                 call_id=state.call_id,
                 email=email,
             )
+            if state.parsed_dt:
+                start = _parse_dt(state.parsed_dt)
+                if start is not None and not _is_past_slot(start):
+                    return await self._check_and_book_or_suggest(state, start)
             return BookingTurnResult(
                 speak_override="Thanks! What date and time works best for you?",
                 consumed=True,
@@ -387,7 +517,31 @@ class BookingHandler:
         )
         return BookingTurnResult(speak_override=prompt, consumed=True)
 
-    async def _handle_asking_time(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
+    async def _capture_slot_hint(self, state: BookingState, *, user_text: str) -> None:
+        """Store a parsed slot from user_text without starting the book flow."""
+
+        today_iso = _today_in_timezone(state.timezone)
+        pref = await extract_slot_preference(
+            user_text,
+            today_iso=today_iso,
+            timezone_name=state.timezone,
+            openai_client=self._openai,
+        )
+        if pref.type == "specific" and pref.parsed_dt:
+            state.parsed_dt = pref.parsed_dt
+            state.preferred_raw = pref.raw
+            log.info(
+                "booking.SLOT_HINT_CAPTURED",
+                call_id=state.call_id,
+                parsed_dt=pref.parsed_dt,
+                raw=pref.raw,
+            )
+
+    async def _process_user_slot(
+        self, state: BookingState, *, user_text: str
+    ) -> Optional[BookingTurnResult]:
+        """Parse and act on a time preference. Returns None when unclear."""
+
         today_iso = _today_in_timezone(state.timezone)
         log.info(
             "booking.ASKING_TIME_PROCESSING",
@@ -435,7 +589,10 @@ class BookingHandler:
                     parsed_dt_raw=pref.parsed_dt,
                 )
                 return BookingTurnResult(
-                    speak_override="Sorry, I didn't catch that time. Could you tell me what day and time works for you?",
+                    speak_override=(
+                        "Sorry, I didn't catch that time. "
+                        "Could you tell me what day and time works for you?"
+                    ),
                     consumed=True,
                 )
             if _is_past_slot(start):
@@ -455,7 +612,6 @@ class BookingHandler:
                 )
             return await self._check_and_book_or_suggest(state, start)
 
-        # Unclear — ask again
         log.info(
             "booking.SLOT_PREFERENCE_UNCLEAR",
             call_id=state.call_id,
@@ -463,6 +619,12 @@ class BookingHandler:
             pref_raw=pref.raw,
             user_text=user_text,
         )
+        return None
+
+    async def _handle_asking_time(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
+        result = await self._process_user_slot(state, user_text=user_text)
+        if result is not None:
+            return result
         return BookingTurnResult(
             speak_override="I didn't quite catch that. What day and time would you like to meet?",
             consumed=True,
@@ -504,6 +666,24 @@ class BookingHandler:
 
     async def _handle_suggesting(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
         """Lead is choosing from the suggested alternatives."""
+        if len(state.suggested_slots) > 1 and _is_confirmation(user_text):
+            if not _user_named_slot(user_text, state):
+                slot_list = _format_slot_list(
+                    [FreeSlot(**s) for s in state.suggested_slots]
+                )
+                log.info(
+                    "booking.AMBIGUOUS_MULTI_SLOT_YES",
+                    call_id=state.call_id,
+                    user_text=user_text,
+                    offered=len(state.suggested_slots),
+                )
+                return BookingTurnResult(
+                    speak_override=(
+                        f"Which works better for you — {slot_list}?"
+                    ),
+                    consumed=True,
+                )
+
         today_iso = _today_in_timezone(state.timezone)
         pref = await extract_slot_preference(
             user_text,
@@ -855,6 +1035,13 @@ class BookingHandler:
             )
 
         log.info(
+            "BOOKING_STARTED",
+            call_id=state.call_id,
+            org_id=state.org_id,
+            lead_email=state.lead_email,
+            start=start.isoformat(),
+        )
+        log.info(
             "booking.ATTEMPTING_BOOK",
             call_id=state.call_id,
             org_id=state.org_id,
@@ -880,6 +1067,13 @@ class BookingHandler:
             )
         except (NoCalendarError, CalendarAuthError) as exc:
             log.warning(
+                "BOOKING_FAILED",
+                call_id=state.call_id,
+                reason="calendar_unavailable_at_book",
+                error=str(exc),
+                org_id=state.org_id,
+            )
+            log.warning(
                 "booking.CALENDAR_UNAVAILABLE_AT_BOOK",
                 call_id=state.call_id,
                 error=str(exc),
@@ -895,6 +1089,13 @@ class BookingHandler:
             )
         except CalendarError as exc:
             log.warning(
+                "BOOKING_FAILED",
+                call_id=state.call_id,
+                reason="calendar_error",
+                error=exc.message,
+                org_id=state.org_id,
+            )
+            log.warning(
                 "booking.BOOK_FAILED",
                 call_id=state.call_id,
                 error=exc.message,
@@ -909,6 +1110,13 @@ class BookingHandler:
                 consumed=True,
             )
         except Exception as exc:
+            log.warning(
+                "BOOKING_FAILED",
+                call_id=state.call_id,
+                reason="book_exception",
+                error=str(exc),
+                org_id=state.org_id,
+            )
             log.warning(
                 "booking.BOOK_EXCEPTION",
                 call_id=state.call_id,
@@ -931,7 +1139,15 @@ class BookingHandler:
         state.meet_link = event.meet_link
         state.booked_start_display = event.start_display
         state.html_link = event.html_link
+        state.calendar_booked = True
 
+        log.info(
+            "BOOKING_SUCCESS",
+            call_id=state.call_id,
+            event_id=event.event_id,
+            start_display=event.start_display,
+            lead_email=state.lead_email,
+        )
         log.info(
             "booking.MEETING_BOOKED",
             call_id=state.call_id,
@@ -949,6 +1165,11 @@ class BookingHandler:
         # Send confirmation email — awaited directly so it completes before
         # the call continues (avoids task being dropped on event loop shutdown).
         log.info(
+            "EMAIL_REQUESTED",
+            call_id=state.call_id,
+            lead_email=state.lead_email,
+        )
+        log.info(
             "booking.SENDING_INVITE",
             call_id=state.call_id,
             lead_email=state.lead_email,
@@ -961,13 +1182,20 @@ class BookingHandler:
             name=f"booking-activity:{state.call_id}",
         )
 
-        confirmation = (
-            f"Your meeting has been booked for {event.start_display}. "
-        )
-        if event.meet_link:
-            confirmation += "I've sent a calendar invitation with the Google Meet link to your email."
+        confirmation = f"Your meeting has been booked for {event.start_display}. "
+        if state.email_sent_success:
+            if event.meet_link:
+                confirmation += (
+                    "I've sent a calendar invitation with the Google Meet link "
+                    "to your email."
+                )
+            else:
+                confirmation += "A calendar invitation has been sent to your email."
         else:
-            confirmation += "A calendar invitation has been sent to your email."
+            confirmation += (
+                "I wasn't able to send the confirmation email right now, "
+                "but our team will follow up with the calendar invite."
+            )
 
         return BookingTurnResult(
             speak_override=confirmation,
@@ -975,13 +1203,18 @@ class BookingHandler:
             meet_link=event.meet_link,
             booked_start_display=event.start_display,
             consumed=True,
+            calendar_success=True,
+            email_success=state.email_sent_success,
+            end_call=False,
         )
 
     # ------------------------------------------------------------------
     # Side-effects (fire-and-forget)
     # ------------------------------------------------------------------
 
-    async def _send_confirmation(self, state: BookingState, event) -> None:
+    async def _send_confirmation(self, state: BookingState, event) -> bool:
+        """Send lead confirmation email. Returns True on success."""
+
         from common.email.meeting_confirmation import send_meeting_confirmation
         from database.session import SessionLocal
 
@@ -1013,12 +1246,13 @@ class BookingHandler:
         finally:
             db.close()
 
+        lead_sent = False
         # Email to the lead
         if state.lead_email and _is_valid_email(state.lead_email):
             try:
                 db = SessionLocal()
                 try:
-                    await send_meeting_confirmation(
+                    lead_sent = await send_meeting_confirmation(
                         to_email=state.lead_email,
                         to_name=state.lead_name,
                         slot=start,
@@ -1032,12 +1266,36 @@ class BookingHandler:
                     )
                 finally:
                     db.close()
-                log.info(
-                    "booking.LEAD_INVITE_SENT",
+                if lead_sent:
+                    log.info(
+                        "EMAIL_SUCCESS",
+                        call_id=state.call_id,
+                        lead_email=state.lead_email,
+                    )
+                    log.info(
+                        "booking.LEAD_INVITE_SENT",
+                        call_id=state.call_id,
+                        lead_email=state.lead_email,
+                    )
+                else:
+                    log.warning(
+                        "EMAIL_FAILED",
+                        call_id=state.call_id,
+                        lead_email=state.lead_email,
+                        reason="send_returned_false",
+                    )
+                    log.warning(
+                        "booking.LEAD_INVITE_FAILED",
+                        call_id=state.call_id,
+                        lead_email=state.lead_email,
+                    )
+            except Exception as exc:
+                log.warning(
+                    "EMAIL_FAILED",
                     call_id=state.call_id,
                     lead_email=state.lead_email,
+                    error=str(exc),
                 )
-            except Exception as exc:
                 log.warning(
                     "booking.LEAD_INVITE_FAILED",
                     call_id=state.call_id,
@@ -1046,10 +1304,18 @@ class BookingHandler:
                 )
         else:
             log.warning(
+                "EMAIL_FAILED",
+                call_id=state.call_id,
+                lead_email=repr(state.lead_email),
+                reason="invalid_or_missing_email",
+            )
+            log.warning(
                 "booking.LEAD_INVITE_SKIPPED_NO_EMAIL",
                 call_id=state.call_id,
                 lead_email=repr(state.lead_email),
             )
+
+        state.email_sent_success = lead_sent
 
         # Email to the organizer (calendar owner) if different from the lead
         organizer_email = getattr(event, "organizer_email", None)
@@ -1099,6 +1365,79 @@ class BookingHandler:
                     organizer_email=organizer_email,
                     error=str(exc),
                 )
+
+        return lead_sent
+
+    async def _handle_email_request(self, state: BookingState) -> BookingTurnResult:
+        """Resend or confirm meeting email after booking."""
+
+        if not state.calendar_booked:
+            return BookingTurnResult(
+                speak_override=(
+                    "I'll send a confirmation email once we've locked in "
+                    "your meeting time."
+                ),
+                consumed=True,
+            )
+
+        if state.email_sent_success:
+            return BookingTurnResult(
+                speak_override=(
+                    "I've already sent the calendar invitation to your email. "
+                    "Is there anything else I can help with?"
+                ),
+                consumed=True,
+            )
+
+        from common.email.meeting_confirmation import send_meeting_confirmation
+        from database.session import SessionLocal
+
+        start = _parse_dt(state.parsed_dt) if state.parsed_dt else None
+        org_uuid = uuid.UUID(state.org_id) if state.org_id else None
+        account_uuid = (
+            uuid.UUID(state.email_account_id) if state.email_account_id else None
+        )
+
+        sent = False
+        if state.lead_email and _is_valid_email(state.lead_email):
+            db = SessionLocal()
+            try:
+                sent = await send_meeting_confirmation(
+                    to_email=state.lead_email,
+                    to_name=state.lead_name,
+                    slot=start,
+                    meet_link=state.meet_link or state.html_link,
+                    organizer_name="Our Team",
+                    timezone=state.timezone,
+                    duration_minutes=state.duration_minutes,
+                    org_id=org_uuid,
+                    email_account_id=account_uuid,
+                    db=db,
+                )
+            finally:
+                db.close()
+
+        state.email_sent_success = sent
+        if sent:
+            return BookingTurnResult(
+                speak_override=(
+                    "Done — I've just sent the confirmation email to you. "
+                    "Is there anything else I can help with?"
+                ),
+                consumed=True,
+                calendar_success=True,
+                email_success=True,
+            )
+
+        return BookingTurnResult(
+            speak_override=(
+                "I'm sorry, I wasn't able to send the email right now. "
+                "Our team will follow up with the confirmation shortly."
+            ),
+            consumed=True,
+            calendar_success=True,
+            email_success=False,
+        )
 
     async def _log_activity(self, state: BookingState, event) -> None:
         try:

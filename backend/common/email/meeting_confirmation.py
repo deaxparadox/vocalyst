@@ -174,13 +174,16 @@ async def send_meeting_confirmation(
     org_id: uuid.UUID | None = None,
     email_account_id: uuid.UUID | None = None,
     db=None,
-) -> None:
-    """Send the HTML confirmation email via customer mailbox or SMTP fallback."""
+) -> bool:
+    """Send the HTML confirmation email via customer mailbox or SMTP fallback.
+
+    Returns ``True`` when the message was sent successfully.
+    """
     import uuid as _uuid
 
     if not to_email:
         log.warning("meeting_confirmation.no_email")
-        return
+        return False
 
     slot_display = _format_dt(slot, timezone)
     html = _build_html(to_name, slot_display, duration_minutes, meet_link or "", organizer_name)
@@ -214,5 +217,7 @@ async def send_meeting_confirmation(
 
         await _asyncio.to_thread(_send_sync)
         log.info("meeting_confirmation.sent", to_email=to_email, slot=slot_display)
+        return True
     except Exception as exc:
         log.warning("meeting_confirmation.send_failed", to_email=to_email, error=str(exc))
+        return False

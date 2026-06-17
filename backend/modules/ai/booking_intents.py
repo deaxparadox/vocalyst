@@ -17,12 +17,11 @@ extract_slot_preference(user_text, today_iso, timezone) → SlotPreference
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
 from typing import Optional
 
 from common.logging import get_logger
-from config.settings import settings
 from modules.ai.schema import ChatMessage, MessageRole
 
 log = get_logger("ai.booking_intents")
@@ -37,11 +36,48 @@ class SlotPreference:
 
 
 # ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _strip_json_fences(text: str) -> str:
+    """Remove markdown code fences from an LLM JSON response."""
+
+    text = (text or "").strip()
+    if text.startswith("```"):
+        text = text.split("```")[1].lstrip("json").strip()
+    return text
+
+
+# Regex fallback when the LLM intent call fails or returns "none".
+_BOOKING_INTENT_PATTERNS = (
+    r"\bbook a meeting\b",
+    r"\bschedule a meeting\b",
+    r"\btomorrow at\b",
+    r"\bnext week\b",
+    r"\blet'?s meet\b",
+    r"\bset up a call\b",
+    r"\bwe can meet\b",
+    r"\bcan meet\b",
+)
+
+
+def _regex_booking_intent(user_text: str) -> bool:
+    lower = (user_text or "").lower()
+    return any(re.search(p, lower) for p in _BOOKING_INTENT_PATTERNS)
+
+
+# ---------------------------------------------------------------------------
 # Intent detection
 # ---------------------------------------------------------------------------
 
 
-async def detect_booking_intent(user_text: str, openai_client) -> str:
+async def detect_booking_intent(
+    user_text: str,
+    openai_client,
+    *,
+    call_id: str | None = None,
+) -> str:
     """Return "book" if the user clearly intends to schedule a meeting, else "none"."""
 
     prompt = (
@@ -56,11 +92,41 @@ async def detect_booking_intent(user_text: str, openai_client) -> str:
             temperature=0.0,
             max_tokens=20,
         )
-        text = (result.text or "").strip()
+        text = _strip_json_fences((result.text or "").strip())
         data = json.loads(text)
-        return data.get("intent", "none")
+        intent = data.get("intent", "none")
+        if intent == "book":
+            log.info(
+                "BOOKING_INTENT_DETECTED",
+                call_id=call_id,
+                user_text=user_text,
+                source="llm",
+            )
+            return "book"
+        if _regex_booking_intent(user_text):
+            log.info(
+                "BOOKING_INTENT_DETECTED",
+                call_id=call_id,
+                user_text=user_text,
+                source="regex_after_llm_none",
+            )
+            return "book"
+        return "none"
     except Exception as exc:
-        log.warning("booking_intents.detect_failed", error=str(exc))
+        log.warning(
+            "BOOKING_INTENT_FAILED",
+            call_id=call_id,
+            user_text=user_text,
+            error=str(exc),
+        )
+        if _regex_booking_intent(user_text):
+            log.info(
+                "BOOKING_INTENT_DETECTED",
+                call_id=call_id,
+                user_text=user_text,
+                source="regex_after_llm_error",
+            )
+            return "book"
         return "none"
 
 
@@ -111,10 +177,7 @@ async def extract_slot_preference(
             temperature=0.0,
             max_tokens=80,
         )
-        text = (result.text or "").strip()
-        # Strip markdown code fences if present
-        if text.startswith("```"):
-            text = text.split("```")[1].lstrip("json").strip()
+        text = _strip_json_fences((result.text or "").strip())
         data = json.loads(text)
         return SlotPreference(
             type=data.get("type", "unclear"),

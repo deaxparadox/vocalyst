@@ -32,6 +32,17 @@ from modules.ai.knowledge_context import (
     augment_user_input_for_llm,
     organization_id_from_meta,
 )
+from modules.ai.conversation_flow import (
+    ConversationFlowState,
+    booking_truth_block,
+    flow_instruction_block,
+    goodbye_message,
+    is_direct_question,
+    mark_booking_complete,
+    question_instruction_block,
+    sanitize_hallucinated_claims,
+    update_flow_from_turn,
+)
 from modules.ai.memory import CallMemorySnapshot, ConversationMemory
 from modules.ai.openai_client import OpenAIClient, StreamChunk, build_messages
 from modules.ai.prompts import render_system_prompt
@@ -91,6 +102,8 @@ class TurnResult:
     branches_fired: list[str] | None = None
     branch_end_call: bool = False
     branch_end_call_message: str | None = None
+    call_complete: bool = False
+    call_complete_message: str | None = None
 
 
 
@@ -289,6 +302,41 @@ class AIService:
         )
         return True
 
+    async def get_last_assistant_text(self, call_id: str) -> str:
+        """Return the most recent assistant message in call history."""
+
+        history = await self._memory.get_history(call_id)
+        for message in reversed(history):
+            if message.role == MessageRole.ASSISTANT:
+                return message.content or ""
+        return ""
+
+    async def record_handler_turn(
+        self,
+        *,
+        call_id: str,
+        user_text: str,
+        assistant_text: str,
+        organization_id: uuid.UUID | None = None,
+        source: str = "booking",
+    ) -> None:
+        """Persist a user/assistant pair produced by a non-LLM handler."""
+
+        await self._memory.record_user_turn(call_id, user_text)
+        await self._memory.record_assistant_turn(
+            call_id,
+            assistant_text,
+            metadata={"source": source},
+        )
+        await asyncio.to_thread(
+            self._persist_turn_rows,
+            call_id=call_id,
+            organization_id=organization_id,
+            user_text=user_text,
+            assistant_text=assistant_text,
+            stats=ChatTurnStats(),
+        )
+
     def _upsert_call_row(
         self,
         *,
@@ -353,6 +401,26 @@ class AIService:
         qual.framework = effective_framework
         newly_set = qual.ingest_user_turn(user_input)
         await self._memory.save_qualification(call_id, qual)
+
+        flow = await self._memory.get_flow(call_id)
+        value_prop = playbook.value_proposition if playbook else ""
+        flow = update_flow_from_turn(
+            flow,
+            user_text=user_input,
+            history=snapshot.history,
+            value_prop=value_prop or "",
+        )
+        booking_ctx = await self._load_booking_context(call_id)
+        flow_block = flow_instruction_block(flow)
+        if is_direct_question(user_input):
+            flow_block = f"{flow_block}\n\n{question_instruction_block()}"
+        booking_block = booking_truth_block(
+            phase=booking_ctx.get("phase", "idle"),
+            calendar_booked=bool(booking_ctx.get("calendar_booked")),
+            email_sent=bool(booking_ctx.get("email_sent_success")),
+            booked_display=booking_ctx.get("booked_start_display"),
+        )
+        merged_ctx["workflow_block"] = f"{flow_block}\n\n{booking_block}"
 
         effective_persona, merged_ctx, branch_out = await self._apply_playbook_branches(
             call_id=call_id,
@@ -465,6 +533,11 @@ class AIService:
             raise
 
         reply_text = result.text or self._fallback_reply()
+        reply_text = sanitize_hallucinated_claims(
+            reply_text,
+            calendar_booked=bool(booking_ctx.get("calendar_booked")),
+            email_sent=bool(booking_ctx.get("email_sent_success")),
+        )
         stats = result.stats
 
         # 3. Append both messages to memory.
@@ -495,6 +568,24 @@ class AIService:
         history = await self._memory.get_history(call_id)
         snapshot_after = qual.snapshot()
 
+        flow = update_flow_from_turn(
+            flow,
+            user_text=user_input,
+            history=history,
+            value_prop=value_prop or "",
+        )
+
+        call_complete = flow.call_complete
+        call_complete_message: str | None = None
+        if call_complete:
+            lead_name = str(merged_ctx.get("lead_name") or "")
+            call_complete_message = goodbye_message(
+                lead_name=lead_name,
+                booked_display=booking_ctx.get("booked_start_display"),
+            )
+
+        await self._memory.save_flow(call_id, flow)
+
         log.info(
             "ai.turn.done",
             call_id=call_id,
@@ -514,7 +605,37 @@ class AIService:
             qualification=snapshot_after,
             history_length=len(history),
             branches_fired=branch_out.fired_branch_ids or None,
+            call_complete=call_complete,
+            call_complete_message=call_complete_message,
         )
+
+    async def _load_booking_context(self, call_id: str) -> dict:
+        """Load booking ground-truth for prompt injection (best-effort)."""
+
+        try:
+            from modules.ai.booking_state import BookingMemory
+
+            state = await BookingMemory().get(call_id)
+            return {
+                "phase": state.phase,
+                "calendar_booked": state.calendar_booked,
+                "email_sent_success": state.email_sent_success,
+                "booked_start_display": state.booked_start_display,
+            }
+        except Exception:
+            return {
+                "phase": "idle",
+                "calendar_booked": False,
+                "email_sent_success": False,
+                "booked_start_display": None,
+            }
+
+    async def mark_call_booking_complete(self, call_id: str) -> None:
+        """Advance conversation flow after a verified calendar booking."""
+
+        flow = await self._memory.get_flow(call_id)
+        flow = mark_booking_complete(flow)
+        await self._memory.save_flow(call_id, flow)
 
     async def _apply_playbook_branches(
         self,

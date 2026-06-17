@@ -148,7 +148,7 @@ class TestHelpers:
 
 class TestProcessTurnGuards:
     @pytest.mark.asyncio
-    async def test_returns_empty_when_no_org_id(self):
+    async def test_returns_explicit_error_when_no_org_id(self):
         handler, _, _ = _make_handler()
         result = await handler.process_turn(
             call_id=CALL_ID,
@@ -159,8 +159,8 @@ class TestProcessTurnGuards:
             lead_email="",
             lead_name="",
         )
-        assert result.speak_override is None
-        assert not result.consumed
+        assert result.consumed
+        assert "calendar system is unavailable" in (result.speak_override or "")
 
 
 # ---------------------------------------------------------------------------
