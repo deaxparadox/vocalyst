@@ -95,6 +95,7 @@ def test_campaign_dial_payload_passes_timezone_to_call_extra_context():
     payload = _build_dial_payload(dial, execution)
 
     assert payload["extra_context"] == {
+        "lead_name": "Ada Lovelace",
         "lead_email": "ada@example.com",
         "timezone": "Asia/Kolkata",
     }

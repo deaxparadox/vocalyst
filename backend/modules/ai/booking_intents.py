@@ -51,8 +51,8 @@ def _strip_json_fences(text: str) -> str:
 
 # Regex fallback when the LLM intent call fails or returns "none".
 _BOOKING_INTENT_PATTERNS = (
-    r"\bbook a meeting\b",
-    r"\bschedule a meeting\b",
+    r"\bbook (a|the)?\s*meeting\b",
+    r"\bschedule (a|the)?\s*meeting\b",
     r"\btomorrow at\b",
     r"\bnext week\b",
     r"\blet'?s meet\b",

@@ -77,6 +77,7 @@ def test_strip_json_fences():
 def test_regex_booking_intent_patterns():
     assert _regex_booking_intent("We can meet tomorrow at 11 AM")
     assert _regex_booking_intent("Let's schedule a meeting next week")
+    assert _regex_booking_intent("please book the meeting")
     assert not _regex_booking_intent("What does your product do?")
 
 

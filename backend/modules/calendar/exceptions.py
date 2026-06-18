@@ -35,8 +35,11 @@ class SlotUnavailableError(CalendarError):
 class CalendarAuthError(CalendarError):
     """OAuth token is invalid or revoked."""
 
-    def __init__(self) -> None:
-        super().__init__("Google Calendar auth token is invalid or expired. Please reconnect.", status_code=401)
+    def __init__(self, detail: str | None = None) -> None:
+        msg = "Google Calendar auth token is invalid or expired. Please reconnect."
+        if detail:
+            msg = f"{msg} ({detail})"
+        super().__init__(msg, status_code=401)
 
 
 class CalendarAPIError(CalendarError):

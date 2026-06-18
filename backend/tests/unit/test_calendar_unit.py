@@ -262,7 +262,7 @@ class TestBuildCredentials:
 
         with patch("google.oauth2.credentials.Credentials", return_value=mock_creds), \
              patch("google.auth.transport.requests.Request"):
-            with pytest.raises(CalendarAuthError):
+            with pytest.raises(CalendarAuthError, match="oauth2 error"):
                 CalendarService._build_credentials(row)
 
     def test_no_expiry_triggers_refresh(self):
@@ -456,7 +456,7 @@ def booking_components():
 
 @pytest.mark.asyncio
 class TestBookingHandlerStateMachine:
-    async def test_no_org_id_returns_empty_result(self, booking_components):
+    async def test_no_org_id_returns_calendar_unavailable_fallback(self, booking_components):
         handler, *_ = booking_components
         result = await handler.process_turn(
             call_id="call-1",
@@ -467,7 +467,9 @@ class TestBookingHandlerStateMachine:
             lead_email="lead@test.com",
             lead_name="Alice",
         )
-        assert result.speak_override is None
+        assert result.speak_override is not None
+        assert "calendar system is unavailable" in result.speak_override
+        assert result.consumed is True
         assert result.meeting_booked is False
 
     async def test_no_calendar_connected_returns_empty(self, booking_components):
