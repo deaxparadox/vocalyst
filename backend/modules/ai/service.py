@@ -533,11 +533,16 @@ class AIService:
             raise
 
         reply_text = result.text or self._fallback_reply()
-        reply_text = sanitize_hallucinated_claims(
-            reply_text,
-            calendar_booked=bool(booking_ctx.get("calendar_booked")),
-            email_sent=bool(booking_ctx.get("email_sent_success")),
-        )
+        # Only sanitize booking-claim hallucinations when the booking flow
+        # has actually started (phase != idle). Sanitizing during early
+        # conversation stages (pitch, qualify) replaces valid GPT replies
+        # that mention "schedule", "confirmation", etc. in other contexts.
+        if booking_ctx.get("phase", "idle") != "idle":
+            reply_text = sanitize_hallucinated_claims(
+                reply_text,
+                calendar_booked=bool(booking_ctx.get("calendar_booked")),
+                email_sent=bool(booking_ctx.get("email_sent_success")),
+            )
         stats = result.stats
 
         # 3. Append both messages to memory.

@@ -103,8 +103,10 @@ class Settings(BaseSettings):
     DEEPGRAM_UTTERANCE_END_MS: int = 1000
     # PSTN phone calls — longer pauses before Deepgram closes a turn so brief
     # mid-sentence gaps do not trigger a premature agent reply.
-    DEEPGRAM_PHONE_ENDPOINTING_MS: int = 750
-    DEEPGRAM_PHONE_UTTERANCE_END_MS: int = 1750
+    # 1200 ms prevents FINAL on natural conversational pauses (breathing,
+    # thinking); 750 ms was too aggressive and caused mid-sentence interrupts.
+    DEEPGRAM_PHONE_ENDPOINTING_MS: int = 1200
+    DEEPGRAM_PHONE_UTTERANCE_END_MS: int = 2500
     DEEPGRAM_SMART_FORMAT: bool = True
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"

@@ -38,6 +38,7 @@ All returned ``speak_override`` values are short, voice-friendly sentences
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 import uuid
 from dataclasses import dataclass, field

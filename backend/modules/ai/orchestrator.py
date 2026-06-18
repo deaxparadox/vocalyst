@@ -1263,7 +1263,7 @@ class ConversationOrchestrator:
             )
             try:
                 stats = await tts_session.speak(
-                    text, voice_id=voice_id, wait_for_playout=False
+                    text, voice_id=voice_id, wait_for_playout=True
                 )
                 sample_rate = settings.ELEVENLABS_SAMPLE_RATE
                 bytes_streamed = getattr(stats, "bytes_streamed", 0) or 0
@@ -1406,6 +1406,13 @@ class ConversationOrchestrator:
                     )
 
         self._state.speak_task = asyncio.create_task(_runner())
+        # Phone calls: block the event loop here until audio has fully played
+        # out of the LiveKit buffer. This prevents the next queued FINAL event
+        # from reaching _cleanup_speak_task while audio is still in flight,
+        # which would cancel the utterance mid-sentence. Browser sessions return
+        # immediately so real barge-in events can interrupt normally.
+        if self._is_phone_call:
+            await self._await_speak_task()
 
     async def _cleanup_speak_task(self, tts_session: TTSSession) -> None:
         task = self._state.speak_task

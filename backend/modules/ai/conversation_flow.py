@@ -281,8 +281,7 @@ def update_flow_from_turn(
             user, _IDENTITY_CONFIRM_PATTERNS
         ):
             pass  # wrong person — let branches / GPT handle
-        elif _matches_any(user, _IDENTITY_CONFIRM_PATTERNS) or len(user.split()) <= 3:
-            # Short acknowledgements ("hello", "hi", name) count as identity confirmed
+        elif _matches_any(user, _IDENTITY_CONFIRM_PATTERNS):
             state.mark_stage(STAGE_IDENTITY)
 
     if not state.pitch_delivered:
@@ -295,7 +294,15 @@ def update_flow_from_turn(
         if not state.stage_done(STAGE_QUALIFY):
             state.mark_stage(STAGE_QUALIFY)
 
-    if state.call_complete_pending and is_closing_acknowledgment(user):
+    # Only end the call when the booking stage is confirmed AND the user
+    # explicitly acknowledges a close phrase. Without the STAGE_BOOK guard
+    # any "okay" / "great" after an unrelated booking-related phrase would
+    # trigger call termination prematurely.
+    if (
+        state.call_complete_pending
+        and state.stage_done(STAGE_BOOK)
+        and is_closing_acknowledgment(user)
+    ):
         state.call_complete = True
         state.call_complete_reason = "user_acknowledged_close"
         state.mark_stage(STAGE_CLOSE)

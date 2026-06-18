@@ -401,6 +401,10 @@ class TTSSession:
         self._current_task: asyncio.Task[PumpStats] | None = None
         self._interrupted = False
         self._interrupt_lock = asyncio.Lock()
+        # True between pump completion and LiveKit playout drain so that
+        # is_speaking stays True during the buffer-draining window and
+        # barge-in suppression / cleanup checks remain accurate.
+        self._playout_in_progress: bool = False
 
     async def wait_for_human(
         self,
@@ -421,8 +425,10 @@ class TTSSession:
 
     @property
     def is_speaking(self) -> bool:
-        """``True`` while a :meth:`speak` call is actively pushing audio."""
+        """``True`` while audio is being pushed or draining from LiveKit buffer."""
 
+        if self._playout_in_progress:
+            return True
         return self._current_task is not None and not self._current_task.done()
 
     async def speak(
@@ -459,12 +465,22 @@ class TTSSession:
         except asyncio.CancelledError:
             # Re-raise as a typed signal so callers can distinguish a
             # barge-in from a "real" cancellation propagating up the loop.
-            raise BargeInInterrupted(partial=None) from None
-        finally:
             self._current_task = None
+            raise BargeInInterrupted(partial=None) from None
+        except Exception:
+            self._current_task = None
+            raise
+        self._current_task = None
 
         if wait_for_playout and not self._interrupted:
-            await self._transport.wait_for_playout()
+            # Hold is_speaking=True while LiveKit drains its audio buffer so
+            # barge-in suppression and cleanup-task checks stay accurate
+            # through the full playout window.
+            self._playout_in_progress = True
+            try:
+                await self._transport.wait_for_playout()
+            finally:
+                self._playout_in_progress = False
         return stats
 
     async def interrupt(self) -> "InterruptResult":
@@ -494,6 +510,9 @@ class TTSSession:
                 except (asyncio.CancelledError, BargeInInterrupted, Exception):
                     # Whatever the pump raised, we just want it gone.
                     pass
+            # Also cancel any pending playout wait — interrupt means we
+            # are done with this utterance immediately.
+            self._playout_in_progress = False
             # Always clear the local AudioSource queue — even if there
             # was no in-flight speak the buffer may still hold the tail
             # of a previous utterance.
