@@ -89,27 +89,32 @@ type SaveStatus = "idle" | "unsaved" | "saving" | "saved" | "error";
 
 const draftKey = (id: string) => `playbook_draft_${id}`;
 
-/** The exact payload sent to PATCH /playbooks/{id}. Shared by manual + autosave. */
+/** The exact payload sent to PATCH /playbooks/{id}. Shared by manual + autosave.
+ *
+ * All nullable fields are sent as-is (null included). The backend uses
+ * model_fields_set to distinguish "absent" (no change) from "null" (clear),
+ * so we must not convert null → undefined here.
+ */
 function buildUpdatePayload(detail: PlaybookDetail): UpdatePlaybookInput {
   return {
     name: detail.name,
-    description: detail.description ?? undefined,
+    description: detail.description,
     framework: detail.framework,
     persona_name: detail.persona_name,
-    agent_name: detail.agent_name ?? undefined,
-    system_prompt: detail.system_prompt ?? undefined,
-    opening_line: detail.opening_line ?? undefined,
-    default_objective: detail.default_objective ?? undefined,
-    voice_provider: detail.voice_provider ?? undefined,
+    agent_name: detail.agent_name,
+    system_prompt: detail.system_prompt,
+    opening_line: detail.opening_line,
+    default_objective: detail.default_objective,
+    voice_provider: detail.voice_provider,
     voice_id: detail.voice_id,
     voice_name: detail.voice_name,
     voice_gender: detail.voice_gender,
     voice_accent: detail.voice_accent,
     voice_language: detail.voice_language,
-    company_name: detail.company_name ?? undefined,
-    company_intro: detail.company_intro ?? undefined,
-    company_description: detail.company_description ?? undefined,
-    value_proposition: detail.value_proposition ?? undefined,
+    company_name: detail.company_name,
+    company_intro: detail.company_intro,
+    company_description: detail.company_description,
+    value_proposition: detail.value_proposition,
     fields: detail.fields.map((f) => ({
       key: f.key,
       display_name: f.display_name,
@@ -352,11 +357,10 @@ export default function Playbooks() {
       clearTimeout(autosaveTimer.current);
       autosaveTimer.current = null;
     }
-    const snapshot = snapshotOf(detail);
     setSaving(true);
     try {
       const updated = await updatePlaybook(detail.id, buildUpdatePayload(detail));
-      savedSnapshotRef.current = snapshot;
+      savedSnapshotRef.current = snapshotOf(updated);
       try {
         sessionStorage.removeItem(draftKey(detail.id));
       } catch {

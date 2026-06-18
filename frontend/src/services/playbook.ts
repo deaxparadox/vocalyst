@@ -112,7 +112,31 @@ export type CreatePlaybookInput = {
   objections?: PlaybookObjection[];
 };
 
-export type UpdatePlaybookInput = Partial<CreatePlaybookInput>;
+export type UpdatePlaybookInput = {
+  name?: string;
+  description?: string | null;
+  framework?: PlaybookFramework;
+  persona_name?: string;
+  agent_name?: string | null;
+  system_prompt?: string | null;
+  opening_line?: string | null;
+  default_objective?: string | null;
+  voice_provider?: string | null;
+  voice_id?: string | null;
+  voice_name?: string | null;
+  voice_gender?: string | null;
+  voice_accent?: string | null;
+  voice_language?: string | null;
+  company_name?: string | null;
+  company_intro?: string | null;
+  company_description?: string | null;
+  value_proposition?: string | null;
+  default_context?: Record<string, unknown>;
+  disqualifying_patterns?: string[];
+  fields?: Omit<PlaybookField, "id" | "created_at" | "updated_at">[];
+  branches?: PlaybookBranch[];
+  objections?: PlaybookObjection[];
+};
 
 export type PlaybookTestInput = {
   user_text: string;
