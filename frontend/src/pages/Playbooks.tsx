@@ -262,8 +262,18 @@ export default function Playbooks() {
     autosaveTimer.current = setTimeout(async () => {
       setSaveStatus("saving");
       try {
-        await updatePlaybook(target.id, buildUpdatePayload(target));
-        savedSnapshotRef.current = snapshot;
+        const autosaved = await updatePlaybook(target.id, buildUpdatePayload(target));
+        savedSnapshotRef.current = snapshotOf(autosaved);
+        // Sync local state with the server's canonical form only when the
+        // user has not typed additional changes since this save was scheduled.
+        // If they have, their in-progress edits take priority; the next
+        // autosave cycle will send those changes.
+        if (
+          detailRef.current?.id === target.id &&
+          snapshotOf(detailRef.current) === snapshotOf(target)
+        ) {
+          setDetail(autosaved);
+        }
         setSaveStatus("saved");
         // Quietly refresh the sidebar (name/status pills) without the loading
         // spinner flicker that loadList() would cause on every autosave.

@@ -415,7 +415,13 @@ class PlaybookService:
                 "Cannot edit an archived playbook — duplicate it first"
             )
 
-        if data.name is not None:
+        # model_fields_set contains only the field names that were explicitly
+        # present in the request body. This lets us distinguish two cases:
+        #   - field absent from JSON  → not in model_fields_set → no change
+        #   - field sent as null      → in model_fields_set, value is None → clear it
+        provided = data.model_fields_set
+
+        if "name" in provided and data.name is not None:
             name = data.name.strip()
             existing = PlaybookRepository.get_by_name(
                 db, organization_id=organization_id, name=name
@@ -426,10 +432,10 @@ class PlaybookService:
                 )
             pb.name = name
 
-        if data.branches is not None:
+        if "branches" in provided and data.branches is not None:
             pb.branches = [b.model_dump() for b in data.branches]
 
-        if data.objections is not None:
+        if "objections" in provided and data.objections is not None:
             pb.objections = [o.model_dump() for o in data.objections]
 
         voice_changed = False
@@ -454,16 +460,15 @@ class PlaybookService:
             "default_context",
             "disqualifying_patterns",
         ):
-            val = getattr(data, attr)
-            if val is not None:
-                setattr(pb, attr, val)
+            if attr in provided:
+                setattr(pb, attr, getattr(data, attr))
                 if attr.startswith("voice_"):
                     voice_changed = True
 
         validate_company_fields(pb)
 
         field_rows: list[PlaybookField] | None = None
-        if data.fields is not None:
+        if "fields" in provided and data.fields is not None:
             field_rows = _field_rows(pb.id, data.fields)
             PlaybookRepository.replace_fields(db, pb.id, field_rows)
 

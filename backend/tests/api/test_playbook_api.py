@@ -176,3 +176,164 @@ def test_duplicate_endpoint_creates_new_draft(client, auth_headers):
     body = dup.json()
     assert body["id"] != pb_id
     assert body["status"] == "draft"
+
+
+# ---------------------------------------------------------------------------
+# Regression tests — null clearing via PATCH (Fix: model_fields_set semantics)
+# ---------------------------------------------------------------------------
+
+
+def _create_with_values(client, auth_headers) -> str:
+    """Helper: create a playbook with non-null values on every clearable field."""
+    payload = _payload()
+    payload.update(
+        {
+            "description": "original description",
+            "system_prompt": "original prompt",
+            "opening_line": "Hello from original",
+            "default_objective": "book a meeting",
+            "company_name": "Acme Corp",
+            "company_intro": "We build great things",
+            "company_description": "A leading tech company",
+            "value_proposition": "Save 10 hours a week",
+            "agent_name": "Alex",
+            "voice_id": "test-voice-id",
+            "voice_name": "Test Voice",
+            "voice_gender": "female",
+            "voice_accent": "US",
+            "voice_language": "en",
+            "voice_provider": "elevenlabs",
+        }
+    )
+    r = client.post("/api/v1/playbooks", json=payload, headers=auth_headers)
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_patch_clears_description_when_null_sent(client, auth_headers):
+    """Sending description: null must clear the field; GET after confirms it."""
+    pb_id = _create_with_values(client, auth_headers)
+    fetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    assert fetched.json()["description"] == "original description"
+
+    r = client.patch(
+        f"/api/v1/playbooks/{pb_id}",
+        json={"description": None},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["description"] is None
+
+    refetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    assert refetched.json()["description"] is None
+
+
+def test_patch_clears_company_name_when_null_sent(client, auth_headers):
+    """Sending company_name: null must clear the field; GET after confirms it."""
+    pb_id = _create_with_values(client, auth_headers)
+
+    r = client.patch(
+        f"/api/v1/playbooks/{pb_id}",
+        json={"company_name": None},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["company_name"] is None
+
+    refetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    assert refetched.json()["company_name"] is None
+
+
+def test_patch_clears_system_prompt_when_null_sent(client, auth_headers):
+    """Sending system_prompt: null must clear the field."""
+    pb_id = _create_with_values(client, auth_headers)
+
+    r = client.patch(
+        f"/api/v1/playbooks/{pb_id}",
+        json={"system_prompt": None},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["system_prompt"] is None
+
+    refetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    assert refetched.json()["system_prompt"] is None
+
+
+def test_patch_clears_voice_fields_when_null_sent(client, auth_headers):
+    """Sending voice_id / voice_name as null must clear those fields."""
+    pb_id = _create_with_values(client, auth_headers)
+    fetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    assert fetched.json()["voice_id"] == "test-voice-id"
+
+    r = client.patch(
+        f"/api/v1/playbooks/{pb_id}",
+        json={"voice_id": None, "voice_name": None, "voice_gender": None,
+              "voice_accent": None, "voice_language": None},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["voice_id"] is None
+    assert body["voice_name"] is None
+    assert body["voice_gender"] is None
+    assert body["voice_accent"] is None
+    assert body["voice_language"] is None
+
+    refetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    refbody = refetched.json()
+    assert refbody["voice_id"] is None
+    assert refbody["voice_name"] is None
+
+
+def test_patch_omitted_field_preserves_existing_value(client, auth_headers):
+    """A PATCH that omits a field entirely must leave the existing DB value unchanged."""
+    pb_id = _create_with_values(client, auth_headers)
+
+    # PATCH only the name — every other field must remain as originally set.
+    r = client.patch(
+        f"/api/v1/playbooks/{pb_id}",
+        json={"name": "Updated Name Only"},
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["name"] == "Updated Name Only"
+    assert body["description"] == "original description"
+    assert body["company_name"] == "Acme Corp"
+    assert body["system_prompt"] == "original prompt"
+    assert body["voice_id"] == "test-voice-id"
+
+
+def test_patch_multiple_nullable_fields_in_one_request(client, auth_headers):
+    """Clearing several fields at once in a single PATCH must persist all of them."""
+    pb_id = _create_with_values(client, auth_headers)
+
+    r = client.patch(
+        f"/api/v1/playbooks/{pb_id}",
+        json={
+            "description": None,
+            "company_intro": None,
+            "company_description": None,
+            "value_proposition": None,
+            "opening_line": None,
+        },
+        headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["description"] is None
+    assert body["company_intro"] is None
+    assert body["company_description"] is None
+    assert body["value_proposition"] is None
+    assert body["opening_line"] is None
+
+    # Confirm persistence via a fresh GET.
+    refetched = client.get(f"/api/v1/playbooks/{pb_id}", headers=auth_headers)
+    rb = refetched.json()
+    assert rb["description"] is None
+    assert rb["company_intro"] is None
+    assert rb["opening_line"] is None
+    # Fields not included in the PATCH must still have original values.
+    assert rb["company_name"] == "Acme Corp"
+    assert rb["system_prompt"] == "original prompt"
