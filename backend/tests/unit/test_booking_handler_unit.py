@@ -622,6 +622,9 @@ class TestSendConfirmation:
         # imports it locally via `from common.email.meeting_confirmation import ...`
         with (
             patch("modules.ai.booking_handler.SessionLocal"),
+            patch(
+                "modules.organization_email.service.OrganizationEmailService.resolve_sender"
+            ),
             patch("common.email.meeting_confirmation.send_meeting_confirmation", send_mock),
         ):
             await handler._send_confirmation(state, event)
@@ -639,6 +642,9 @@ class TestSendConfirmation:
         send_mock = AsyncMock()
         with (
             patch("modules.ai.booking_handler.SessionLocal"),
+            patch(
+                "modules.organization_email.service.OrganizationEmailService.resolve_sender"
+            ),
             patch("common.email.meeting_confirmation.send_meeting_confirmation", send_mock),
         ):
             await handler._send_confirmation(state, event)

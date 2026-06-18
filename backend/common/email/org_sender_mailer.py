@@ -31,6 +31,8 @@ def _build_message(
     subject: str,
     text_body: str,
     html_body: str | None = None,
+    in_reply_to: str | None = None,
+    references: str | None = None,
 ) -> EmailMessage:
     msg = EmailMessage()
     domain = from_email.split("@")[1] if "@" in from_email else "aifficient.co"
@@ -38,6 +40,10 @@ def _build_message(
     msg["From"] = formataddr((from_name, from_email))
     msg["To"] = to
     msg["Subject"] = subject
+    if in_reply_to:
+        msg["In-Reply-To"] = in_reply_to
+    if references:
+        msg["References"] = references
     msg.set_content(text_body)
     if html_body:
         msg.add_alternative(html_body, subtype="html")
@@ -66,6 +72,8 @@ def send_org_email(
     subject: str,
     text_body: str,
     html_body: str | None = None,
+    in_reply_to: str | None = None,
+    references: str | None = None,
 ) -> dict:
     """Send synchronously via SES SMTP with an org-scoped From identity."""
     if not ses_smtp_configured():
@@ -77,6 +85,8 @@ def send_org_email(
         subject=subject,
         text_body=text_body,
         html_body=html_body,
+        in_reply_to=in_reply_to,
+        references=references,
     )
     _send_sync(msg)
     return {"message_id": msg["Message-ID"]}

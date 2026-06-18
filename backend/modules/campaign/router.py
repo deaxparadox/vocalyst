@@ -641,6 +641,13 @@ async def test_workflow(
     campaign = _load_campaign(db, _org_uuid(tenant), campaign_id)
     wf = _load_active_workflow(db, campaign.id)
 
+    from modules.campaign.service import CampaignService, _workflow_has_email_nodes
+
+    if _workflow_has_email_nodes(wf):
+        CampaignService._validate_org_email_for_activation(
+            db, campaign.organization_id, campaign
+        )
+
     # Build a synthetic execution object (not persisted) that carries test
     # context through the node handlers.
     synthetic_execution = Execution(
@@ -657,6 +664,7 @@ async def test_workflow(
                 "job_title": "Tester",
             },
             "campaign_id": str(campaign_id),
+            "organization_id": str(campaign.organization_id),
         },
         node_outputs={},
     )
@@ -776,9 +784,11 @@ async def test_workflow(
                  node_result.output)
         elif node_type == "EMAIL":
             sent = (node_result.output or {}).get("sent", False)
+            from_addr = (node_result.output or {}).get("from_email")
+            from_label = f" from {from_addr}" if from_addr else ""
             _log(current_node,
                  "completed" if sent else "failed",
-                 (f"Email sent to {body.test_email}" if sent
+                 (f"Email sent to {body.test_email}{from_label}" if sent
                   else f"Email failed: {(node_result.output or {}).get('error', 'unknown')}"),
                  node_result.output)
         elif node_type == "CALL":

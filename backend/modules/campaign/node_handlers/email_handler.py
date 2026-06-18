@@ -48,6 +48,44 @@ if TYPE_CHECKING:
 log = get_logger("campaign.node_handlers.email")
 
 
+def _resolve_org_id(db, execution: "Execution") -> uuid.UUID | None:
+    """Resolve tenant org_id from execution context, campaign, or workflow."""
+    ctx = execution.context or {}
+
+    raw_org = ctx.get("organization_id")
+    if raw_org:
+        try:
+            return uuid.UUID(str(raw_org))
+        except ValueError:
+            pass
+
+    raw_campaign = ctx.get("campaign_id")
+    if raw_campaign:
+        try:
+            from modules.campaign.model import Campaign
+
+            campaign = db.get(Campaign, uuid.UUID(str(raw_campaign)))
+            if campaign is not None:
+                return campaign.organization_id
+        except (ValueError, TypeError):
+            pass
+
+    if execution.workflow_id:
+        try:
+            from modules.campaign.model import Campaign
+            from modules.campaign.workflow_model import Workflow
+
+            workflow = db.get(Workflow, execution.workflow_id)
+            if workflow is not None:
+                campaign = db.get(Campaign, workflow.campaign_id)
+                if campaign is not None:
+                    return campaign.organization_id
+        except Exception:
+            pass
+
+    return None
+
+
 class EmailNodeHandler(BaseNodeHandler):
     """Send a templated email to the lead and advance the graph."""
 
@@ -92,20 +130,26 @@ class EmailNodeHandler(BaseNodeHandler):
         # tenant-scoped.  Falls back to None when the context was created by
         # an older code path that did not include campaign_id.
         # ------------------------------------------------------------------ #
-        org_id: uuid.UUID | None = None
+        org_id: uuid.UUID | None = _resolve_org_id(db, execution)
         email_account_id: uuid.UUID | None = None
-        try:
-            from modules.campaign.model import Campaign
-            from modules.campaign.workflow_model import Workflow
+        if org_id is None:
+            log.warning(
+                "campaign.node.email.no_org_id",
+                execution_id=str(getattr(execution, "id", "")),
+                workflow_id=str(getattr(execution, "workflow_id", "")),
+            )
+        else:
+            try:
+                from modules.campaign.model import Campaign
+                from modules.campaign.workflow_model import Workflow
 
-            workflow = db.get(Workflow, execution.workflow_id)
-            if workflow is not None:
-                campaign = db.get(Campaign, workflow.campaign_id)
-                if campaign is not None:
-                    org_id = campaign.organization_id
-                    email_account_id = campaign.email_account_id
-        except Exception:
-            pass  # Non-critical — activity is simply not org-scoped.
+                workflow = db.get(Workflow, execution.workflow_id)
+                if workflow is not None:
+                    campaign = db.get(Campaign, workflow.campaign_id)
+                    if campaign is not None:
+                        email_account_id = campaign.email_account_id
+            except Exception:
+                pass
 
         lead_id: uuid.UUID | None = None
         if lead.get("id"):

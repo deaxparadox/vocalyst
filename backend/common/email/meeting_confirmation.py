@@ -1,7 +1,7 @@
 """Meeting confirmation email — HTML + plain text.
 
 Sent fire-and-forget after a successful Google Calendar booking.
-Uses the existing SMTP mailer (``common.email.mailer``).
+Uses the organization's verified SES sender identity.
 """
 
 from __future__ import annotations
@@ -181,14 +181,19 @@ async def send_meeting_confirmation(
     email_account_id: uuid.UUID | None = None,
     db=None,
 ) -> bool:
-    """Send the HTML confirmation email via customer mailbox or SMTP fallback.
+    """Send the HTML confirmation email via the org's verified SES sender.
+
+    ``email_account_id`` is accepted for API compatibility but is no longer
+    used for sender resolution.
 
     Returns ``True`` when the message was sent successfully.
     """
-    import uuid as _uuid
-
     if not to_email:
         log.warning("meeting_confirmation.no_email")
+        return False
+
+    if org_id is None or db is None:
+        log.warning("meeting_confirmation.missing_org_context")
         return False
 
     slot_display = _format_dt(slot, timezone)
@@ -199,27 +204,16 @@ async def send_meeting_confirmation(
         import asyncio as _asyncio
 
         def _send_sync() -> None:
-            if org_id is not None and db is not None:
-                from modules.email_accounts.service import EmailAccountService
+            from modules.organization_email.service import OrganizationEmailService
 
-                EmailAccountService.send_via_sender(
-                    db,
-                    org_id=org_id,
-                    email_account_id=email_account_id,
-                    to=to_email,
-                    subject="Meeting Confirmed — Calendar Invitation Sent",
-                    html_body=html,
-                    text_body=text,
-                )
-            else:
-                from common.email.mailer import send_email
-
-                send_email(
-                    to=to_email,
-                    subject="Meeting Confirmed — Calendar Invitation Sent",
-                    html_body=html,
-                    text_body=text,
-                )
+            OrganizationEmailService.send_customer_email(
+                db,
+                org_id,
+                to=to_email,
+                subject="Meeting Confirmed — Calendar Invitation Sent",
+                html_body=html,
+                text_body=text,
+            )
 
         await _asyncio.to_thread(_send_sync)
         log.info("meeting_confirmation.sent", to_email=to_email, slot=slot_display)

@@ -7,10 +7,11 @@ outbound emails.  It owns:
   data with safe fallbacks for any missing fields.
 * **Template validation** — detect unknown or empty placeholders before a
   workflow is activated.
-* **Sending** — delegates to :mod:`common.email.mailer` (stdlib ``smtplib``),
-  which requires ``SMTP_HOST / SMTP_USER / SMTP_PASSWORD`` to be configured.
-  When SMTP is not configured the send is skipped and the result is marked
-  ``sent=False`` rather than raising so the graph can still advance.
+* **Sending** — delegates to :class:`~modules.organization_email.service.OrganizationEmailService`
+  which sends via AWS SES SMTP using the org's verified ``sender_name`` /
+  ``sender_email``. When the org sender is not configured or verified the send
+  is skipped and the result is marked ``sent=False`` rather than raising so the
+  graph can still advance.
 * **Activity logging** — writes a :class:`~modules.leads.model.LeadActivity`
   row (``email_sent`` or ``email_failed``) for every attempt so the lead
   timeline stays accurate.
@@ -154,8 +155,11 @@ class EmailService:
         Never raises — failures are captured in the returned dict so the
         graph executor can record them in ``node_outputs`` and decide
         whether to continue.
+
+        ``email_account_id`` is accepted for API compatibility but is no longer
+        used for sender resolution (org SES sender identity is used instead).
         """
-        from modules.email_accounts.service import EmailAccountService
+        from modules.organization_email.service import OrganizationEmailService
 
         subject = EmailService.render_template(subject_template, lead)
         body = EmailService.render_template(body_template, lead)
@@ -164,23 +168,25 @@ class EmailService:
         sent = False
         message_id: str | None = None
         sent_at: str | None = None
+        from_email: str | None = None
+        from_name: str | None = None
 
         try:
-            if org_id is not None:
-                sent_result = EmailAccountService.send_via_sender(
-                    db,
-                    org_id=org_id,
-                    email_account_id=email_account_id,
-                    to=to,
-                    subject=subject,
-                    text_body=body,
+            if org_id is None:
+                raise ValueError(
+                    "Organization context is required to send campaign email"
                 )
-            else:
-                from modules.email_accounts.providers.factory import smtp_fallback
 
-                sent_result = smtp_fallback().send_email(
-                    to=to, subject=subject, text_body=body
-                )
+            sender = OrganizationEmailService.resolve_sender(db, org_id)
+            from_email = sender.sender_email
+            from_name = sender.sender_name
+            sent_result = OrganizationEmailService.send_customer_email(
+                db,
+                org_id,
+                to=to,
+                subject=subject,
+                text_body=body,
+            )
             sent = True
             sent_at = datetime.now(timezone.utc).isoformat()
             message_id = sent_result.message_id
@@ -190,6 +196,8 @@ class EmailService:
                 subject=subject,
                 message_id=message_id,
                 sent_at=sent_at,
+                from_email=from_email,
+                from_name=from_name,
             )
         except Exception as exc:
             error = str(exc)
@@ -215,6 +223,8 @@ class EmailService:
             "sent": sent,
             "sent_at": sent_at,
             "message_id": message_id,
+            "from_email": from_email,
+            "from_name": from_name,
             "error": error,
         }
 

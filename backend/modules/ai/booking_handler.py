@@ -1223,27 +1223,23 @@ class BookingHandler:
         meet_link = event.meet_link or event.html_link
 
         org_uuid: uuid.UUID | None = None
-        account_uuid: uuid.UUID | None = None
         organizer_name = "Our Team"
         if state.org_id:
             try:
                 org_uuid = uuid.UUID(state.org_id)
             except ValueError:
                 pass
-        if state.email_account_id:
-            try:
-                account_uuid = uuid.UUID(state.email_account_id)
-            except ValueError:
-                pass
 
         db = SessionLocal()
         try:
-            if org_uuid and account_uuid:
-                from modules.email_accounts.service import EmailAccountService
+            if org_uuid is not None:
+                from modules.organization_email.service import OrganizationEmailService
 
-                account = EmailAccountService.get_account(db, org_uuid, account_uuid)
-                if account is not None:
-                    organizer_name = account.display_name or account.email.split("@")[0]
+                try:
+                    sender = OrganizationEmailService.resolve_sender(db, org_uuid)
+                    organizer_name = sender.sender_name
+                except ValueError:
+                    pass
         finally:
             db.close()
 
@@ -1262,7 +1258,6 @@ class BookingHandler:
                         timezone=state.timezone,
                         duration_minutes=state.duration_minutes,
                         org_id=org_uuid,
-                        email_account_id=account_uuid,
                         db=db,
                     )
                 finally:
@@ -1349,7 +1344,6 @@ class BookingHandler:
                         timezone=state.timezone,
                         duration_minutes=state.duration_minutes,
                         org_id=org_uuid,
-                        email_account_id=account_uuid,
                         db=db,
                     )
                 finally:
@@ -1395,9 +1389,19 @@ class BookingHandler:
 
         start = _parse_dt(state.parsed_dt) if state.parsed_dt else None
         org_uuid = uuid.UUID(state.org_id) if state.org_id else None
-        account_uuid = (
-            uuid.UUID(state.email_account_id) if state.email_account_id else None
-        )
+        organizer_name = "Our Team"
+        if org_uuid is not None:
+            db_lookup = SessionLocal()
+            try:
+                from modules.organization_email.service import OrganizationEmailService
+
+                try:
+                    sender = OrganizationEmailService.resolve_sender(db_lookup, org_uuid)
+                    organizer_name = sender.sender_name
+                except ValueError:
+                    pass
+            finally:
+                db_lookup.close()
 
         sent = False
         if state.lead_email and _is_valid_email(state.lead_email):
@@ -1408,11 +1412,10 @@ class BookingHandler:
                     to_name=state.lead_name,
                     slot=start,
                     meet_link=state.meet_link or state.html_link,
-                    organizer_name="Our Team",
+                    organizer_name=organizer_name,
                     timezone=state.timezone,
                     duration_minutes=state.duration_minutes,
                     org_id=org_uuid,
-                    email_account_id=account_uuid,
                     db=db,
                 )
             finally:

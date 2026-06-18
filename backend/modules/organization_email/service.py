@@ -1,8 +1,8 @@
 """High-level operations for an organization's SES sender identity.
 
-Phase 1 scope: persist the sender identity, trigger AWS SES email-address
-verification, and poll SES for the current verification status. No outbound
-email sending is wired here yet (that is Phase 2).
+Persists the sender identity, triggers AWS SES email-address verification,
+polls SES for status, and sends customer-facing email via the org-scoped
+SES SMTP relay.
 
 AWS credentials are resolved by boto3 in the same order as the S3 client:
 EC2/IAM role first, then ``AWS_ACCESS_KEY_ID`` / ``AWS_SECRET_ACCESS_KEY``
@@ -12,12 +12,14 @@ from settings. SES identity verification runs against ``AWS_REGION``.
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from common.email.org_sender_mailer import send_org_email
 from common.logging import get_logger
 from config.settings import settings
+from modules.email_accounts.providers.base import SentEmail
 from modules.organization_email.model import (
     STATUS_FAILED,
     STATUS_NOT_VERIFIED,
@@ -31,6 +33,19 @@ if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 log = get_logger("organization_email.service")
+
+
+@dataclass(frozen=True)
+class OrgSender:
+    """Verified org-scoped From identity for customer-facing email."""
+
+    sender_name: str
+    sender_email: str
+
+
+_SETTINGS_URL_HINT = (
+    "Configure and verify your organization sender email in Settings → Integrations."
+)
 
 
 def _utcnow() -> datetime:
@@ -61,6 +76,101 @@ def _ses_client():
 
 class OrganizationEmailService:
     """SES sender identity management for one organization."""
+
+    @staticmethod
+    def _sender_not_ready_message(row: OrganizationEmailSettings | None) -> str:
+        if row is None or not (row.sender_email or "").strip():
+            return (
+                "Organization sender email is not configured. "
+                f"{_SETTINGS_URL_HINT}"
+            )
+        if not (row.sender_name or "").strip():
+            return (
+                "Organization sender name is required before sending email. "
+                f"{_SETTINGS_URL_HINT}"
+            )
+        status = row.verification_status
+        if status == STATUS_NOT_VERIFIED:
+            return (
+                "Organization sender email is not verified. "
+                f"{_SETTINGS_URL_HINT}"
+            )
+        if status == STATUS_PENDING:
+            return (
+                "Organization sender email verification is pending. "
+                "Complete verification in Settings before activating campaigns "
+                "with email steps."
+            )
+        if status == STATUS_FAILED:
+            detail = (row.verification_error or "").strip()
+            suffix = f" ({detail})" if detail else ""
+            return (
+                "Organization sender email verification failed"
+                f"{suffix}. {_SETTINGS_URL_HINT}"
+            )
+        if status != STATUS_VERIFIED:
+            return (
+                "Organization sender email is not ready to send. "
+                f"{_SETTINGS_URL_HINT}"
+            )
+        return ""
+
+    @staticmethod
+    def resolve_sender(db: "Session", org_id: uuid.UUID) -> OrgSender:
+        """Return the verified org From identity or raise ``ValueError``."""
+        row = OrganizationEmailRepository.get_for_org(db, org_id)
+        message = OrganizationEmailService._sender_not_ready_message(row)
+        if message:
+            raise ValueError(message)
+        assert row is not None
+        return OrgSender(
+            sender_name=row.sender_name.strip(),
+            sender_email=row.sender_email.strip().lower(),
+        )
+
+    @staticmethod
+    def send_customer_email(
+        db: "Session",
+        org_id: uuid.UUID,
+        *,
+        to: str,
+        subject: str,
+        text_body: str,
+        html_body: str | None = None,
+        in_reply_to: str | None = None,
+        references: str | None = None,
+    ) -> SentEmail:
+        """Send a customer-facing message as ``{sender_name} <{sender_email}>``."""
+        sender = OrganizationEmailService.resolve_sender(db, org_id)
+        recipient = to.strip()
+        try:
+            result = send_org_email(
+                from_name=sender.sender_name,
+                from_email=sender.sender_email,
+                to=recipient,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+                in_reply_to=in_reply_to,
+                references=references,
+            )
+        except Exception as exc:
+            log.warning(
+                "organization_email.customer_send_failed",
+                org_id=str(org_id),
+                from_email=sender.sender_email,
+                to_email=recipient,
+                error=str(exc),
+            )
+            raise RuntimeError(f"Customer email send failed: {exc}") from exc
+
+        log.info(
+            "organization_email.customer_sent",
+            org_id=str(org_id),
+            from_email=sender.sender_email,
+            to_email=recipient,
+        )
+        return SentEmail(message_id=result.get("message_id", ""))
 
     @staticmethod
     def get_settings(
@@ -210,46 +320,24 @@ class OrganizationEmailService:
         to_email: str,
     ) -> None:
         """Send a one-off test message using the org's verified sender identity."""
-        row = OrganizationEmailRepository.get_for_org(db, org_id)
-        if row is None or not row.sender_email:
-            raise ValueError("No sender email configured for this organization")
-        if not (row.sender_name or "").strip():
-            raise ValueError("Sender name is required")
-        if row.verification_status != STATUS_VERIFIED:
-            raise ValueError("Sender email must be verified before sending")
-
-        sender_name = row.sender_name.strip()
-        sender_email = row.sender_email.strip().lower()
+        sender = OrganizationEmailService.resolve_sender(db, org_id)
         recipient = to_email.strip().lower()
-        subject = f"{sender_name} — test email"
+        subject = f"{sender.sender_name} — test email"
         text_body = (
-            f"This is a test email from {sender_name} "
-            f"({sender_email}) sent via Afficient.\n\n"
+            f"This is a test email from {sender.sender_name} "
+            f"({sender.sender_email}) sent via Afficient.\n\n"
             "If you received this, your organization sender identity is "
             "configured correctly."
         )
-
         try:
-            send_org_email(
-                from_name=sender_name,
-                from_email=sender_email,
+            OrganizationEmailService.send_customer_email(
+                db,
+                org_id,
                 to=recipient,
                 subject=subject,
                 text_body=text_body,
             )
-        except Exception as exc:
-            log.warning(
-                "organization_email.test_send_failed",
-                org_id=str(org_id),
-                from_email=sender_email,
-                to_email=recipient,
-                error=str(exc),
-            )
+        except ValueError:
+            raise
+        except RuntimeError as exc:
             raise RuntimeError(f"Test email send failed: {exc}") from exc
-
-        log.info(
-            "organization_email.test_sent",
-            org_id=str(org_id),
-            from_email=sender_email,
-            to_email=recipient,
-        )

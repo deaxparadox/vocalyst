@@ -537,6 +537,21 @@ class ConversationOrchestrator:
                 # Lock STT onto the caller so we never pick up stray audio.
                 if self._target_participant is None:
                     self._target_participant = human
+                # Wait for the SIP media path to finish negotiating before
+                # playing the opening line. participant_connected fires as
+                # soon as the SIP leg joins the LiveKit room, but the audio
+                # route from the TTS track to the caller's earpiece takes
+                # another ~300–1000 ms to establish. Publishing audio
+                # immediately causes the first second of the opening to be
+                # silently dropped, making the intro sound mid-sentence.
+                delay = settings.PHONE_OPENING_DELAY_SECONDS
+                if delay > 0:
+                    log.info(
+                        "ai.orchestrator.OPENING_DELAY",
+                        call_id=self._call_id,
+                        delay_seconds=delay,
+                    )
+                    await asyncio.sleep(delay)
             else:
                 log.warning(
                     "ai.orchestrator.human_join_timeout",

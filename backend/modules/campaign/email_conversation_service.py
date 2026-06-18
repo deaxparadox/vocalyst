@@ -17,8 +17,8 @@ Orchestrates the full webhook-based email conversation loop:
 
 4. **generate_and_send_reply** — builds the full conversation context for
    the LLM (system prompt + alternating agent/lead turns), calls OpenAI,
-   sends the AI reply via SMTP (with correct In-Reply-To / References
-   headers), and persists the new agent message row.
+   sends the AI reply via the org's verified SES sender (with correct In-Reply-To /
+   References headers), and persists the new agent message row.
 
 5. **mark_replied_on_execution** — updates the workflow execution's
    ``node_outputs`` so the CONDITION(EMAIL_REPLIED) node evaluates to TRUE
@@ -356,7 +356,7 @@ class EmailConversationService:
         inbound_body: str,
         inbound_subject: str,
     ) -> dict:
-        """Generate an LLM reply and send it via SMTP.
+        """Generate an LLM reply and send it via the org SES sender.
 
         Builds conversation context (all prior turns), calls OpenAI, sends
         the reply with correct In-Reply-To / References headers to maintain
@@ -408,6 +408,8 @@ class EmailConversationService:
             result_meta = await loop.run_in_executor(
                 None,
                 lambda: _smtp_send_reply(
+                    db=db,
+                    org_id=conversation.organization_id,
                     to=conversation.lead_email,
                     subject=reply_subject,
                     body=reply_text,
@@ -544,19 +546,24 @@ class EmailConversationService:
 
 def _smtp_send_reply(
     *,
+    db,
+    org_id: uuid.UUID,
     to: str,
     subject: str,
     body: str,
     in_reply_to: str,
     references: str,
 ) -> dict:
-    """Thin wrapper around the mailer for AI-generated replies."""
-    from common.email.mailer import send_email
+    """Send an AI-generated reply via the org's verified SES sender."""
+    from modules.organization_email.service import OrganizationEmailService
 
-    return send_email(
+    result = OrganizationEmailService.send_customer_email(
+        db,
+        org_id,
         to=to,
         subject=subject,
         text_body=body,
         in_reply_to=in_reply_to,
         references=references,
     )
+    return {"message_id": result.message_id}

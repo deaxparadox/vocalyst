@@ -30,7 +30,7 @@ from modules.campaign.model import (
     CAMPAIGN_STATUS_SCHEDULED,
     Campaign,
 )
-from modules.campaign.repository import CampaignRepository, ExecutionRepository
+from modules.campaign.repository import CampaignRepository, ExecutionRepository, WorkflowRepository
 from modules.campaign.schema import (
     CampaignOut,
     CreateCampaign,
@@ -50,6 +50,12 @@ log = get_logger("campaign.service")
 # Hard cap on how many leads a single activation will enqueue, protecting the
 # request from runaway lists. Larger lists should move to a batch worker.
 MAX_LEADS_PER_ACTIVATION = 1000
+
+
+def _workflow_has_email_nodes(workflow: Workflow | None) -> bool:
+    if workflow is None or not workflow.nodes:
+        return False
+    return any((node.get("type") or "").upper() == "EMAIL" for node in workflow.nodes)
 
 
 class CampaignService:
@@ -372,7 +378,27 @@ class CampaignService:
     # ------------------------------------------------------------------ #
 
     @staticmethod
+    def _validate_org_email_for_activation(
+        db: Session, org_id: uuid.UUID, campaign: Campaign
+    ) -> None:
+        """Block activation when the workflow contains EMAIL nodes but the org
+        sender identity is missing, unverified, or failed."""
+        workflow = WorkflowRepository.get_latest_for_campaign(db, campaign.id)
+        if not _workflow_has_email_nodes(workflow):
+            return
+
+        from modules.organization_email.service import OrganizationEmailService
+
+        try:
+            OrganizationEmailService.resolve_sender(db, org_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @staticmethod
     def activate(db: Session, campaign: Campaign) -> dict:
+        org_id = campaign.organization_id
+        CampaignService._validate_org_email_for_activation(db, org_id, campaign)
+
         # Idempotency guard: reuse the live workflow when one already exists.
         # A DB-level partial unique index on (campaign_id) WHERE state='active'
         # enforces this at the storage layer; this check surfaces a clean

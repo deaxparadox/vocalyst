@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     # SendGrid: set X-Webhook-Secret header to this value in the Inbound
     #   Parse settings.
     # Mailgun: set as your Mailgun webhook signing key; the handler verifies
-    #   the HMAC-SHA256 signature automatically.
+    #   the HMAC-SHA256 signature 
     # Generic: include the value in an X-Webhook-Secret request header.
     # Leave empty to accept all requests (dev/test only).
     INBOUND_EMAIL_WEBHOOK_SECRET: str = ""
@@ -107,6 +107,13 @@ class Settings(BaseSettings):
     # thinking); 750 ms was too aggressive and caused mid-sentence interrupts.
     DEEPGRAM_PHONE_ENDPOINTING_MS: int = 1200
     DEEPGRAM_PHONE_UTTERANCE_END_MS: int = 2500
+    # Seconds to wait after the SIP participant joins before playing the
+    # opening line. participant_connected fires before LiveKit has routed
+    # the TTS track through the SIP bridge to the caller's earpiece; audio
+    # published immediately is dropped at the media layer, causing the
+    # intro to sound like it starts mid-sentence. 1.0 s covers the typical
+    # SIP/PSTN media negotiation window.
+    PHONE_OPENING_DELAY_SECONDS: float = 1.0
     DEEPGRAM_SMART_FORMAT: bool = True
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"

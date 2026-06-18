@@ -16,6 +16,7 @@ from modules.organization_email.model import (
 )
 from modules.organization_email.repository import OrganizationEmailRepository
 from modules.organization_email.service import OrganizationEmailService
+from modules.email_accounts.providers.base import SentEmail
 
 
 def _row(**overrides) -> OrganizationEmailSettings:
@@ -226,7 +227,7 @@ def test_send_test_email_requires_verified_sender():
     row = _row(organization_id=org_id, verification_status=STATUS_PENDING)
 
     with patch.object(OrganizationEmailRepository, "get_for_org", return_value=row):
-        with pytest.raises(ValueError, match="must be verified"):
+        with pytest.raises(ValueError, match="verification is pending"):
             OrganizationEmailService.send_test_email(
                 db, org_id, "recipient@example.com"
             )
@@ -235,10 +236,70 @@ def test_send_test_email_requires_verified_sender():
 def test_send_test_email_requires_sender_email():
     db = MagicMock()
     with patch.object(OrganizationEmailRepository, "get_for_org", return_value=None):
-        with pytest.raises(ValueError, match="No sender email"):
+        with pytest.raises(ValueError, match="not configured"):
             OrganizationEmailService.send_test_email(
                 db, uuid.uuid4(), "recipient@example.com"
             )
+
+
+def test_resolve_sender_returns_verified_identity():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_VERIFIED)
+
+    with patch.object(OrganizationEmailRepository, "get_for_org", return_value=row):
+        sender = OrganizationEmailService.resolve_sender(db, org_id)
+
+    assert sender.sender_name == "Nolimit Gaming"
+    assert sender.sender_email == "info@nolimitgaming.bet"
+
+
+def test_resolve_sender_rejects_missing_settings():
+    db = MagicMock()
+    with patch.object(OrganizationEmailRepository, "get_for_org", return_value=None):
+        with pytest.raises(ValueError, match="not configured"):
+            OrganizationEmailService.resolve_sender(db, uuid.uuid4())
+
+
+def test_resolve_sender_rejects_failed_verification():
+    db = MagicMock()
+    row = _row(
+        verification_status=STATUS_FAILED,
+        verification_error="SES rejected",
+    )
+    with patch.object(OrganizationEmailRepository, "get_for_org", return_value=row):
+        with pytest.raises(ValueError, match="verification failed"):
+            OrganizationEmailService.resolve_sender(db, uuid.uuid4())
+
+
+def test_send_customer_email_calls_org_mailer_with_threading():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+    row = _row(organization_id=org_id, verification_status=STATUS_VERIFIED)
+
+    with (
+        patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
+        patch(
+            "modules.organization_email.service.send_org_email",
+            return_value={"message_id": "<test@example.com>"},
+        ) as send_mock,
+    ):
+        result = OrganizationEmailService.send_customer_email(
+            db,
+            org_id,
+            to="lead@example.com",
+            subject="Hello",
+            text_body="Body",
+            in_reply_to="<parent@example.com>",
+            references="<parent@example.com>",
+        )
+
+    assert result.message_id == "<test@example.com>"
+    _, kwargs = send_mock.call_args
+    assert kwargs["from_name"] == "Nolimit Gaming"
+    assert kwargs["from_email"] == "info@nolimitgaming.bet"
+    assert kwargs["in_reply_to"] == "<parent@example.com>"
+    assert kwargs["references"] == "<parent@example.com>"
 
 
 def test_send_test_email_calls_org_mailer():
@@ -248,18 +309,17 @@ def test_send_test_email_calls_org_mailer():
 
     with (
         patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
-        patch(
-            "modules.organization_email.service.send_org_email"
+        patch.object(
+            OrganizationEmailService, "send_customer_email"
         ) as send_mock,
     ):
+        send_mock.return_value = SentEmail(message_id="<test@example.com>")
         OrganizationEmailService.send_test_email(
             db, org_id, "Recipient@Example.com"
         )
 
     send_mock.assert_called_once()
     _, kwargs = send_mock.call_args
-    assert kwargs["from_name"] == "Nolimit Gaming"
-    assert kwargs["from_email"] == "info@nolimitgaming.bet"
     assert kwargs["to"] == "recipient@example.com"
 
 
@@ -270,8 +330,9 @@ def test_send_test_email_surfaces_smtp_failure():
 
     with (
         patch.object(OrganizationEmailRepository, "get_for_org", return_value=row),
-        patch(
-            "modules.organization_email.service.send_org_email",
+        patch.object(
+            OrganizationEmailService,
+            "send_customer_email",
             side_effect=RuntimeError("SMTP boom"),
         ),
     ):
