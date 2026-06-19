@@ -19,6 +19,7 @@ def _service(
     *,
     embed_vector: list[float] | None = None,
     matches: list[VectorQueryMatch] | None = None,
+    score_threshold: float = 0.0,
 ) -> RetrievalService:
     embedding = MagicMock()
     embedding.embed_text = AsyncMock(
@@ -29,7 +30,10 @@ def _service(
     pinecone.is_configured.return_value = True
     pinecone.query_vectors = AsyncMock(return_value=matches or [])
 
-    return RetrievalService(embedding=embedding, pinecone=pinecone, top_k=10)
+    return RetrievalService(
+        embedding=embedding, pinecone=pinecone, top_k=10,
+        score_threshold=score_threshold,
+    )
 
 
 def test_retrieve_embeds_queries_pinecone_and_formats_context():
@@ -174,6 +178,115 @@ def test_retrieve_filters_chunks_from_deleted_sources():
 
     assert len(result.chunks) == 1
     assert result.chunks[0].text == "Current content"
+
+
+def test_retrieve_all_chunks_above_threshold():
+    """All chunks score above the threshold — all are injected with zero filtered."""
+    source_id = uuid.uuid4()
+    matches = [
+        VectorQueryMatch(
+            id="vec-1",
+            score=0.91,
+            metadata={"text": "Pricing: $299/seat/month.", "knowledge_source_id": str(source_id)},
+        ),
+        VectorQueryMatch(
+            id="vec-2",
+            score=0.83,
+            metadata={"text": "SOC 2 Type II certified.", "knowledge_source_id": str(source_id)},
+        ),
+        VectorQueryMatch(
+            id="vec-3",
+            score=0.77,
+            metadata={"text": "30-day free trial available.", "knowledge_source_id": str(source_id)},
+        ),
+    ]
+    service = _service(matches=matches, score_threshold=0.75)
+
+    with patch.object(RetrievalService, "_load_source_ids", return_value={source_id}):
+        result = asyncio.run(service.retrieve(uuid.uuid4(), "pricing and security"))
+
+    assert len(result.chunks) == 3
+    assert result.context != ""
+    assert result.metrics is not None
+    assert result.metrics.returned_chunks == 3
+    assert result.metrics.filtered_chunks == 0
+    assert result.metrics.top_score == pytest.approx(0.91)
+    assert result.metrics.min_score == pytest.approx(0.77)
+    assert result.metrics.avg_score == pytest.approx((0.91 + 0.83 + 0.77) / 3)
+    assert result.metrics.context_tokens > 0
+
+
+def test_retrieve_some_chunks_below_threshold():
+    """Chunks scoring below the threshold are dropped; only qualifying chunks are injected."""
+    source_id = uuid.uuid4()
+    matches = [
+        VectorQueryMatch(
+            id="vec-1",
+            score=0.92,
+            metadata={"text": "High-score chunk.", "knowledge_source_id": str(source_id)},
+        ),
+        VectorQueryMatch(
+            id="vec-2",
+            score=0.76,
+            metadata={"text": "Borderline chunk.", "knowledge_source_id": str(source_id)},
+        ),
+        VectorQueryMatch(
+            id="vec-3",
+            score=0.68,
+            metadata={"text": "Below-threshold chunk A.", "knowledge_source_id": str(source_id)},
+        ),
+        VectorQueryMatch(
+            id="vec-4",
+            score=0.55,
+            metadata={"text": "Below-threshold chunk B.", "knowledge_source_id": str(source_id)},
+        ),
+    ]
+    service = _service(matches=matches, score_threshold=0.75)
+
+    with patch.object(RetrievalService, "_load_source_ids", return_value={source_id}):
+        result = asyncio.run(service.retrieve(uuid.uuid4(), "company overview"))
+
+    assert len(result.chunks) == 2
+    assert result.chunks[0].text == "High-score chunk."
+    assert result.chunks[1].text == "Borderline chunk."
+    assert "Below-threshold" not in result.context
+    assert result.metrics is not None
+    assert result.metrics.returned_chunks == 2
+    assert result.metrics.filtered_chunks == 2
+    assert result.metrics.top_score == pytest.approx(0.92)
+    assert result.metrics.min_score == pytest.approx(0.76)
+    assert result.metrics.context_tokens > 0
+
+
+def test_retrieve_all_chunks_below_threshold():
+    """When no chunks meet the threshold, an empty context is returned for normal GPT behavior."""
+    source_id = uuid.uuid4()
+    matches = [
+        VectorQueryMatch(
+            id="vec-1",
+            score=0.64,
+            metadata={"text": "Off-topic chunk A.", "knowledge_source_id": str(source_id)},
+        ),
+        VectorQueryMatch(
+            id="vec-2",
+            score=0.58,
+            metadata={"text": "Off-topic chunk B.", "knowledge_source_id": str(source_id)},
+        ),
+    ]
+    service = _service(matches=matches, score_threshold=0.75)
+
+    with patch.object(RetrievalService, "_load_source_ids", return_value={source_id}):
+        result = asyncio.run(service.retrieve(uuid.uuid4(), "unrelated question"))
+
+    assert result.chunks == []
+    assert result.context == ""
+    assert result.metrics is not None
+    assert result.metrics.returned_chunks == 0
+    assert result.metrics.filtered_chunks == 2
+    assert result.metrics.top_score is None
+    assert result.metrics.min_score is None
+    assert result.metrics.avg_score is None
+    assert result.metrics.context_tokens == 0
 
 
 def test_is_configured_requires_embedding_and_pinecone():

@@ -17,9 +17,14 @@ from modules.knowledge.pinecone_service import (
     PineconeService,
 )
 from modules.knowledge.repository import KnowledgeSourceRepository
-from modules.knowledge.schema import RetrievalChunk, RetrievalContext, VectorQueryMatch
+from modules.knowledge.schema import RetrievalChunk, RetrievalContext, RetrievalMetrics, VectorQueryMatch
 
 log = get_logger("knowledge.retrieval")
+
+
+def _count_context_tokens(text: str) -> int:
+    import tiktoken
+    return len(tiktoken.get_encoding("cl100k_base").encode(text))
 
 
 class RetrievalService:
@@ -31,10 +36,15 @@ class RetrievalService:
         embedding: EmbeddingService | None = None,
         pinecone: PineconeService | None = None,
         top_k: int | None = None,
+        score_threshold: float | None = None,
     ) -> None:
         self._embedding = embedding or EmbeddingService()
         self._pinecone = pinecone or PineconeService()
         self._top_k = top_k if top_k is not None else settings.KNOWLEDGE_RETRIEVAL_TOP_K
+        self._score_threshold = (
+            score_threshold if score_threshold is not None
+            else settings.KNOWLEDGE_MIN_SIMILARITY_SCORE
+        )
 
     @staticmethod
     def is_configured() -> bool:
@@ -59,11 +69,13 @@ class RetrievalService:
             )
 
         k = top_k if top_k is not None else self._top_k
+        threshold = self._score_threshold
 
         log.info(
             "knowledge.retrieval.start",
             organization_id=str(organization_id),
             top_k=k,
+            score_threshold=threshold,
             query_length=len(query),
         )
 
@@ -77,19 +89,54 @@ class RetrievalService:
         active_source_ids = await asyncio.to_thread(
             self._load_source_ids, organization_id
         )
-        chunks = [
-            self._match_to_chunk(match)
-            for match in matches
+
+        # Active-source filter: drop chunks from deleted/inactive sources.
+        active_matches = [
+            match for match in matches
             if self._match_is_active(match, active_source_ids)
         ]
+
+        # Similarity score filter: drop chunks below the quality threshold.
+        above_threshold = [
+            match for match in active_matches
+            if match.score >= threshold
+        ]
+        score_filtered_count = len(active_matches) - len(above_threshold)
+
+        # Build chunks and drop any that have no text payload.
+        chunks = [
+            self._match_to_chunk(match)
+            for match in above_threshold
+        ]
         chunks = [chunk for chunk in chunks if chunk.text.strip()]
+
         context = self._build_context(chunks)
+
+        metrics = RetrievalMetrics(
+            top_score=max((c.score for c in chunks), default=None),
+            min_score=min((c.score for c in chunks), default=None),
+            avg_score=(
+                sum(c.score for c in chunks) / len(chunks) if chunks else None
+            ),
+            returned_chunks=len(chunks),
+            filtered_chunks=score_filtered_count,
+            context_tokens=_count_context_tokens(context) if context else 0,
+        )
 
         log.info(
             "knowledge.retrieval.complete",
             organization_id=str(organization_id),
             chunk_count=len(chunks),
             context_length=len(context),
+            top_score=metrics.top_score,
+            min_score=metrics.min_score,
+            avg_score=(
+                round(metrics.avg_score, 4) if metrics.avg_score is not None else None
+            ),
+            returned_chunks=metrics.returned_chunks,
+            score_filtered=metrics.filtered_chunks,
+            context_tokens=metrics.context_tokens,
+            score_threshold=threshold,
         )
 
         return RetrievalContext(
@@ -97,6 +144,7 @@ class RetrievalService:
             query=query,
             chunks=chunks,
             context=context,
+            metrics=metrics,
         )
 
     @staticmethod

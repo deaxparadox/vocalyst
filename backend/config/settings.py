@@ -134,6 +134,7 @@ class Settings(BaseSettings):
     OPENAI_EMBEDDING_MAX_RETRIES: int = 2
     KNOWLEDGE_MAX_UPLOAD_BYTES: int = 25 * 1024 * 1024
     KNOWLEDGE_RETRIEVAL_TOP_K: int = 10
+    KNOWLEDGE_MIN_SIMILARITY_SCORE: float = 0.75
     KNOWLEDGE_MAX_INDEXED_PAGES: int = 50
     KNOWLEDGE_PARALLEL_CRAWL_WORKERS: int = 10
     AI_MEMORY_TTL_SECONDS: int = 60 * 60 * 6  # 6h
@@ -463,6 +464,9 @@ class Settings(BaseSettings):
             raise ValueError("KNOWLEDGE_PARALLEL_CRAWL_WORKERS must be at least 1")
         if self.KNOWLEDGE_PARALLEL_CRAWL_WORKERS > 100:
             raise ValueError("KNOWLEDGE_PARALLEL_CRAWL_WORKERS must be at most 100")
+
+        if not 0.0 <= self.KNOWLEDGE_MIN_SIMILARITY_SCORE <= 1.0:
+            raise ValueError("KNOWLEDGE_MIN_SIMILARITY_SCORE must be between 0.0 and 1.0")
 
         return self
 

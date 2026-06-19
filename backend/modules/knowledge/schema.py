@@ -153,6 +153,18 @@ class RetrievalChunk:
 
 
 @dataclass(frozen=True)
+class RetrievalMetrics:
+    """Quality and size metrics for one retrieval call."""
+
+    top_score: float | None
+    min_score: float | None
+    avg_score: float | None
+    returned_chunks: int
+    filtered_chunks: int
+    context_tokens: int
+
+
+@dataclass(frozen=True)
 class RetrievalContext:
     """Ranked knowledge chunks formatted for downstream LLM use."""
 
@@ -160,3 +172,4 @@ class RetrievalContext:
     query: str
     chunks: list[RetrievalChunk]
     context: str
+    metrics: RetrievalMetrics | None = None
