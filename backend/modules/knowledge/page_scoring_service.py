@@ -17,8 +17,8 @@ HIGH_PRIORITY_KEYWORDS: tuple[str, ...] = (
     "faq",
     "docs",
 )
-LOW_PRIORITY_KEYWORDS: tuple[str, ...] = ("blog", "news", "events")
-IGNORE_KEYWORDS: tuple[str, ...] = ("privacy", "terms", "login", "signup")
+LOW_PRIORITY_KEYWORDS: tuple[str, ...] = ("news", "events")
+IGNORE_KEYWORDS: tuple[str, ...] = ("blog", "careers", "privacy", "terms", "login", "signup")
 
 SCORE_HIGH = 1.0
 SCORE_LOW = 0.25

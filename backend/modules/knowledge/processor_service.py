@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -72,8 +73,45 @@ class KnowledgeProcessorService:
         )
 
         try:
+            extra = document.extra_data or {}
+            if extra.get("content_unchanged"):
+                updated_extra = {k: v for k, v in extra.items() if k != "content_unchanged"}
+                document.extra_data = updated_extra
+                KnowledgeDocumentRepository.set_status(
+                    db,
+                    document,
+                    DOCUMENT_STATUS_READY,
+                    error_message=None,
+                    processed_at=_utcnow(),
+                )
+                log.info(
+                    "knowledge.processor.skipped_unchanged",
+                    document_id=str(document.id),
+                    page_url=document.source_url,
+                    content_hash=document.content_hash,
+                    action_taken="skipped",
+                )
+                return DocumentIndexResult(
+                    document_id=document.id,
+                    chunk_count=0,
+                    vector_count=0,
+                    skipped=True,
+                )
+
             text = await self._resolve_document_text(document)
-            chunks = self._chunker.chunk_text(text)
+            log.debug(
+                "knowledge.processor.chunking_start",
+                document_id=str(document.id),
+                text_length=len(text),
+            )
+            _t0 = time.perf_counter()
+            chunks = await asyncio.to_thread(self._chunker.chunk_text, text)
+            log.info(
+                "knowledge.processor.chunking_complete",
+                document_id=str(document.id),
+                chunk_count=len(chunks),
+                chunking_duration_ms=int((time.perf_counter() - _t0) * 1000),
+            )
             if not chunks:
                 raise EmbeddingValidationError("document produced no chunks")
 
@@ -121,7 +159,10 @@ class KnowledgeProcessorService:
             log.info(
                 "knowledge.processor.indexed",
                 document_id=str(document.id),
+                page_url=document.source_url,
+                content_hash=document.content_hash,
                 chunk_count=len(chunks),
+                action_taken="reindexed",
             )
             return DocumentIndexResult(
                 document_id=document.id,

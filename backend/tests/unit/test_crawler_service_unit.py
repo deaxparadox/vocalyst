@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -16,6 +18,7 @@ from modules.knowledge.exceptions import (
 )
 from modules.knowledge.model import (
     DOCUMENT_SOURCE_TYPE_URL,
+    DOCUMENT_STATUS_PENDING,
     DOCUMENT_STATUS_READY,
     KNOWLEDGE_SOURCE_TYPE_URL,
     KnowledgeDocument,
@@ -414,6 +417,228 @@ def test_crawl_pages_parallel_handles_failures_gracefully():
     assert result.successful_pages == 1
     assert result.failed_pages == 2
     assert result.pages[0].source_url == "https://example.com/good"
+
+
+# ---------------------------------------------------------------------------
+# _store_pages: content-hash deduplication branch coverage
+# ---------------------------------------------------------------------------
+
+def test_store_pages_sets_content_unchanged_when_hash_matches_and_processed():
+    """Same hash + processed_at set → content_unchanged=True, processed_at cleared.
+
+    This is the happy-path for the deduplication skip: the crawler marks the
+    document as unchanged so the processor can skip chunk/embed work.
+    """
+    org_id = uuid.uuid4()
+    source_id = uuid.uuid4()
+    db = MagicMock()
+    markdown = "# About\n\nWe are a company."
+    content_hash = hashlib.sha256(markdown.encode("utf-8")).hexdigest()
+
+    existing_doc = KnowledgeDocument(
+        id=uuid.uuid4(),
+        organization_id=org_id,
+        knowledge_source_id=source_id,
+        title="About",
+        source_type=DOCUMENT_SOURCE_TYPE_URL,
+        status=DOCUMENT_STATUS_READY,
+        source_url="https://example.com/about",
+        content_hash=content_hash,
+        processed_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        extra_data={"markdown": markdown, "chunk_count": 3},
+    )
+    service = CrawlerService(firecrawl_client=MagicMock())
+    pages = [
+        CrawlPageContent(
+            source_url="https://example.com/about",
+            title="About",
+            markdown=markdown,
+            text="We are a company.",
+        )
+    ]
+
+    with patch(
+        "modules.knowledge.crawler_service.KnowledgeDocumentRepository.get_by_source_url",
+        return_value=existing_doc,
+    ):
+        ids, skipped = service._store_pages(
+            db,
+            organization_id=org_id,
+            knowledge_source_id=source_id,
+            pages=pages,
+            created_by=None,
+            document_status=DOCUMENT_STATUS_PENDING,
+        )
+
+    assert ids == [existing_doc.id]
+    assert skipped == 0
+    assert existing_doc.extra_data.get("content_unchanged") is True
+    assert existing_doc.processed_at is None, "processed_at must be cleared so processor re-marks it"
+    assert existing_doc.status == DOCUMENT_STATUS_PENDING
+    db.flush.assert_called()
+
+
+def test_store_pages_does_not_set_content_unchanged_when_previously_failed():
+    """Same hash but processed_at=None (previously failed) → full reindex, no skip flag.
+
+    The guard `existing.processed_at is not None` ensures a document that failed
+    to index is always retried even when the content hash matches.
+    """
+    org_id = uuid.uuid4()
+    source_id = uuid.uuid4()
+    db = MagicMock()
+    markdown = "# Pricing\n\nSee our plans."
+    content_hash = hashlib.sha256(markdown.encode("utf-8")).hexdigest()
+
+    existing_doc = KnowledgeDocument(
+        id=uuid.uuid4(),
+        organization_id=org_id,
+        knowledge_source_id=source_id,
+        title="Pricing",
+        source_type=DOCUMENT_SOURCE_TYPE_URL,
+        status="failed",
+        source_url="https://example.com/pricing",
+        content_hash=content_hash,
+        processed_at=None,
+        extra_data={"markdown": markdown},
+    )
+    service = CrawlerService(firecrawl_client=MagicMock())
+    pages = [
+        CrawlPageContent(
+            source_url="https://example.com/pricing",
+            title="Pricing",
+            markdown=markdown,
+            text="See our plans.",
+        )
+    ]
+
+    with patch(
+        "modules.knowledge.crawler_service.KnowledgeDocumentRepository.get_by_source_url",
+        return_value=existing_doc,
+    ):
+        ids, skipped = service._store_pages(
+            db,
+            organization_id=org_id,
+            knowledge_source_id=source_id,
+            pages=pages,
+            created_by=None,
+            document_status=DOCUMENT_STATUS_PENDING,
+        )
+
+    assert ids == [existing_doc.id]
+    assert existing_doc.extra_data.get("content_unchanged") is None, (
+        "failed document must not receive content_unchanged flag"
+    )
+    assert existing_doc.content_hash == content_hash
+    db.flush.assert_called()
+
+
+def test_store_pages_updates_content_on_hash_change():
+    """Changed content hash → full update; no content_unchanged flag; hash updated."""
+    org_id = uuid.uuid4()
+    source_id = uuid.uuid4()
+    db = MagicMock()
+    old_markdown = "# Solutions\n\nOld content."
+    new_markdown = "# Solutions\n\nNew content."
+    old_hash = hashlib.sha256(old_markdown.encode("utf-8")).hexdigest()
+
+    existing_doc = KnowledgeDocument(
+        id=uuid.uuid4(),
+        organization_id=org_id,
+        knowledge_source_id=source_id,
+        title="Solutions",
+        source_type=DOCUMENT_SOURCE_TYPE_URL,
+        status=DOCUMENT_STATUS_READY,
+        source_url="https://example.com/solutions",
+        content_hash=old_hash,
+        processed_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        extra_data={"markdown": old_markdown},
+    )
+    service = CrawlerService(firecrawl_client=MagicMock())
+    pages = [
+        CrawlPageContent(
+            source_url="https://example.com/solutions",
+            title="Solutions",
+            markdown=new_markdown,
+            text="New content.",
+        )
+    ]
+
+    with patch(
+        "modules.knowledge.crawler_service.KnowledgeDocumentRepository.get_by_source_url",
+        return_value=existing_doc,
+    ):
+        ids, skipped = service._store_pages(
+            db,
+            organization_id=org_id,
+            knowledge_source_id=source_id,
+            pages=pages,
+            created_by=None,
+            document_status=DOCUMENT_STATUS_PENDING,
+        )
+
+    expected_hash = hashlib.sha256(new_markdown.encode("utf-8")).hexdigest()
+    assert ids == [existing_doc.id]
+    assert existing_doc.content_hash == expected_hash
+    assert existing_doc.extra_data.get("content_unchanged") is None
+    assert existing_doc.extra_data.get("markdown") == new_markdown
+    db.flush.assert_called()
+
+
+def test_store_pages_creates_new_document_for_unknown_url():
+    """URL not yet in the DB → a new KnowledgeDocument is INSERTed."""
+    org_id = uuid.uuid4()
+    source_id = uuid.uuid4()
+    new_doc_id = uuid.uuid4()
+    db = MagicMock()
+
+    created = KnowledgeDocument(
+        id=new_doc_id,
+        organization_id=org_id,
+        knowledge_source_id=source_id,
+        title="FAQ",
+        source_type=DOCUMENT_SOURCE_TYPE_URL,
+        status=DOCUMENT_STATUS_PENDING,
+        source_url="https://example.com/faq",
+        extra_data={"markdown": "# FAQ\n\nAnswers.", "text": "Answers."},
+    )
+    service = CrawlerService(firecrawl_client=MagicMock())
+    pages = [
+        CrawlPageContent(
+            source_url="https://example.com/faq",
+            title="FAQ",
+            markdown="# FAQ\n\nAnswers.",
+            text="Answers.",
+        )
+    ]
+
+    with (
+        patch(
+            "modules.knowledge.crawler_service.KnowledgeDocumentRepository.get_by_source_url",
+            return_value=None,
+        ),
+        patch(
+            "modules.knowledge.crawler_service.KnowledgeDocumentRepository.create",
+            return_value=created,
+        ) as mock_create,
+    ):
+        ids, skipped = service._store_pages(
+            db,
+            organization_id=org_id,
+            knowledge_source_id=source_id,
+            pages=pages,
+            created_by=None,
+            document_status=DOCUMENT_STATUS_PENDING,
+        )
+
+    assert ids == [new_doc_id]
+    assert skipped == 0
+    mock_create.assert_called_once()
+    new_doc_arg = mock_create.call_args[0][1]
+    assert new_doc_arg.source_url == "https://example.com/faq"
+    assert new_doc_arg.organization_id == org_id
+    assert new_doc_arg.knowledge_source_id == source_id
+    assert new_doc_arg.extra_data.get("content_unchanged") is None
 
 
 def test_crawl_pages_parallel_respects_worker_limit():

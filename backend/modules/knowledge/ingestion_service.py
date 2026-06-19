@@ -10,6 +10,7 @@ import uuid
 from sqlalchemy.orm import Session
 
 from common.logging import get_logger
+from database.session import SessionLocal
 from config.settings import settings
 from modules.knowledge.crawler_service import CrawlerService
 from modules.knowledge.crawl4ai_service import Crawl4AIService
@@ -29,7 +30,7 @@ from modules.knowledge.repository import (
     KnowledgeDocumentRepository,
     KnowledgeSourceRepository,
 )
-from modules.knowledge.schema import SourceJobResult
+from modules.knowledge.schema import SourceJobResult, UrlSelectionResult
 
 log = get_logger("knowledge.ingestion")
 
@@ -158,6 +159,9 @@ class KnowledgeIngestionService:
                 indexed_chunks=0,
                 failed_documents=0,
                 status=KNOWLEDGE_SOURCE_STATUS_FAILED,
+                pages_discovered=selection.discovered_count if selection is not None else len(raw_urls),
+                pages_selected=0,
+                pages_filtered=selection.filtered_count if selection is not None else 0,
             )
 
         # ---- Step 3: Page crawling (Crawl4AI or Firecrawl) ----
@@ -207,11 +211,19 @@ class KnowledgeIngestionService:
             provider="crawl4ai" if settings.CRAWL4AI_ENABLED else "firecrawl",
         )
 
+        # Commit all crawl state before spawning per-worker sessions.
+        # Without this commit, workers cannot see content_unchanged flags written
+        # above (READ COMMITTED isolation) and will block indefinitely on the row
+        # locks held by this session's unflushed UPDATEs.
+        db.flush()
+        db.commit()
+
         return await self._index_source_documents(
             db,
             organization_id=organization_id,
             source=source,
             document_ids=document_ids,
+            selection=selection,
         )
 
     async def run_document_job(
@@ -251,6 +263,10 @@ class KnowledgeIngestionService:
             upload_meta=upload_meta,
         )
 
+        # Commit the document INSERT/UPDATE so worker sessions can see it
+        # and are not blocked by this session's row lock.
+        db.commit()
+
         return await self._index_source_documents(
             db,
             organization_id=organization_id,
@@ -265,6 +281,7 @@ class KnowledgeIngestionService:
         organization_id: uuid.UUID,
         source: KnowledgeSource,
         document_ids: list[uuid.UUID],
+        selection: UrlSelectionResult | None = None,
     ) -> SourceJobResult:
         if not document_ids:
             KnowledgeSourceRepository.set_status(
@@ -297,32 +314,47 @@ class KnowledgeIngestionService:
 
         semaphore = asyncio.Semaphore(worker_count)
 
-        async def _index_one(document_id: uuid.UUID) -> tuple[int, bool]:
+        async def _index_one(document_id: uuid.UUID) -> tuple[int, bool, bool]:
             async with semaphore:
+                worker_db = SessionLocal()
                 try:
                     result = await self._processor.index_document(
-                        db,
+                        worker_db,
                         organization_id=organization_id,
                         document_id=document_id,
                     )
-                    return result.chunk_count, False
+                    worker_db.commit()
+                    return result.chunk_count, False, result.skipped
                 except Exception:
+                    # processor already flushed DOCUMENT_STATUS_FAILED; commit to preserve it.
+                    # Only rollback if the commit itself fails.
+                    try:
+                        worker_db.commit()
+                    except Exception:
+                        worker_db.rollback()
                     log.exception(
                         "knowledge.ingestion.document_index_failed",
                         organization_id=str(organization_id),
                         knowledge_source_id=str(source.id),
                         document_id=str(document_id),
                     )
-                    return 0, True
+                    return 0, True, False
+                finally:
+                    worker_db.close()
 
         outcomes = await asyncio.gather(
             *(_index_one(document_id) for document_id in document_ids)
         )
-        for chunk_count, failed in outcomes:
+        pages_skipped_unchanged = 0
+        pages_reindexed = 0
+        for chunk_count, failed, skipped in outcomes:
             if failed:
                 failed_documents += 1
+            elif skipped:
+                pages_skipped_unchanged += 1
             else:
                 indexed_chunks += chunk_count
+                pages_reindexed += 1
 
         index_duration_ms = int((time.perf_counter() - started) * 1000)
 
@@ -347,6 +379,8 @@ class KnowledgeIngestionService:
             document_count=len(document_ids),
             indexed_chunks=indexed_chunks,
             failed_documents=failed_documents,
+            pages_skipped_unchanged=pages_skipped_unchanged,
+            pages_reindexed=pages_reindexed,
             index_duration_ms=index_duration_ms,
             status=status,
         )
@@ -357,6 +391,11 @@ class KnowledgeIngestionService:
             indexed_chunks=indexed_chunks,
             failed_documents=failed_documents,
             status=status,
+            pages_skipped_unchanged=pages_skipped_unchanged,
+            pages_reindexed=pages_reindexed,
+            pages_discovered=selection.discovered_count if selection is not None else 0,
+            pages_selected=selection.selected_count if selection is not None else 0,
+            pages_filtered=selection.filtered_count if selection is not None else 0,
         )
 
     @staticmethod

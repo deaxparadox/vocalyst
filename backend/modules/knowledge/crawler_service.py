@@ -611,6 +611,21 @@ class CrawlerService:
                 source_url=page.source_url,
             )
             if existing is not None:
+                hash_unchanged = (
+                    existing.content_hash == content_hash
+                    and existing.processed_at is not None
+                )
+                if hash_unchanged:
+                    updated_extra = dict(existing.extra_data or {})
+                    updated_extra["content_unchanged"] = True
+                    existing.extra_data = updated_extra
+                    existing.title = page.title
+                    existing.status = document_status
+                    existing.error_message = None
+                    existing.processed_at = None
+                    db.flush()
+                    document_ids.append(existing.id)
+                    continue
                 existing.title = page.title
                 existing.mime_type = "text/markdown"
                 existing.file_size_bytes = len(page.markdown.encode("utf-8"))

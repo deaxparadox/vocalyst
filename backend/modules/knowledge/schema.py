@@ -114,6 +114,7 @@ class DocumentIndexResult:
     document_id: uuid.UUID
     chunk_count: int
     vector_count: int
+    skipped: bool = False
 
 
 @dataclass(frozen=True)
@@ -126,6 +127,17 @@ class SourceJobResult:
     indexed_chunks: int
     failed_documents: int
     status: str
+    pages_skipped_unchanged: int = 0
+    pages_reindexed: int = 0
+    pages_discovered: int = 0
+    pages_selected: int = 0
+    pages_filtered: int = 0
+
+    @property
+    def skip_rate(self) -> float:
+        """Fraction of processed pages skipped due to unchanged content (0.0–1.0)."""
+        processed = self.pages_skipped_unchanged + self.pages_reindexed
+        return self.pages_skipped_unchanged / processed if processed > 0 else 0.0
 
 
 @dataclass(frozen=True)

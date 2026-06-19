@@ -51,8 +51,6 @@ def test_score_url_high_priority(scorer: PageScoringService, url: str, keyword: 
 @pytest.mark.parametrize(
     ("url", "keyword"),
     [
-        ("https://example.com/blog", "blog"),
-        ("https://example.com/blog/2024/launch", "blog"),
         ("https://example.com/company-news", "news"),
         ("https://example.com/news/announcement", "news"),
         ("https://example.com/events", "events"),
@@ -69,6 +67,10 @@ def test_score_url_low_priority(scorer: PageScoringService, url: str, keyword: s
 @pytest.mark.parametrize(
     ("url", "keyword"),
     [
+        ("https://example.com/blog", "blog"),
+        ("https://example.com/blog/2024/launch", "blog"),
+        ("https://example.com/careers", "careers"),
+        ("https://example.com/company/careers", "careers"),
         ("https://example.com/privacy", "privacy"),
         ("https://example.com/privacy-policy", "privacy"),
         ("https://example.com/terms", "terms"),
@@ -132,14 +134,14 @@ def test_select_urls_removes_ignored_and_sorts_by_score(scorer: PageScoringServi
 
     result = scorer.select_urls(urls)
 
+    # blog and privacy are both IGNORE; contact gets SCORE_DEFAULT
     assert result.discovered_count == 5
-    assert result.filtered_count == 1
-    assert result.selected_count == 4
+    assert result.filtered_count == 2
+    assert result.selected_count == 3
     assert result.selected_urls == [
         "https://example.com/about",
         "https://example.com/pricing",
         "https://example.com/contact",
-        "https://example.com/blog/post",
     ]
 
 

@@ -88,6 +88,12 @@ def process_website(
             "document_count": result.document_count,
             "indexed_chunks": result.indexed_chunks,
             "failed_documents": result.failed_documents,
+            "pages_skipped_unchanged": result.pages_skipped_unchanged,
+            "pages_reindexed": result.pages_reindexed,
+            "skip_rate": result.skip_rate,
+            "pages_discovered": result.pages_discovered,
+            "pages_selected": result.pages_selected,
+            "pages_filtered": result.pages_filtered,
             "status": result.status,
         }
     except Exception as exc:
