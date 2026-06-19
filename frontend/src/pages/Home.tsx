@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import Navbar from "@/components/landing/Navbar";
 import Hero from "@/components/landing/Hero";
 import Metrics from "@/components/landing/Metrics";
@@ -11,6 +13,38 @@ import FinalCTA from "@/components/landing/FinalCTA";
 import LandingFooter from "@/components/landing/LandingFooter";
 
 export default function Home() {
+  const location = useLocation();
+
+  useEffect(() => {
+    if (location.pathname !== "/" || !location.hash) return;
+    const id = location.hash.slice(1);
+    let cancelled = false;
+
+    const scrollToSection = () => {
+      if (cancelled) return true;
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        return true;
+      }
+      return false;
+    };
+
+    if (scrollToSection()) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const frame = requestAnimationFrame(() => {
+      scrollToSection();
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [location.pathname, location.hash]);
+
   return (
     <div className="relative min-h-screen bg-[#05060f] text-white/80 overflow-x-hidden font-sans antialiased">
       {/* Global dark background: dot grid + brand glows */}
@@ -64,12 +98,12 @@ export default function Home() {
 
       <main className="relative z-10">
         <Hero />
-        <Metrics />
+        {/* <Metrics /> */}
         <HowItWorks />
         <Features />
         <BentoGrid />
         <LiveShowcase />
-        <Testimonials />
+        {/* <Testimonials /> */}
         <FAQ />
         <FinalCTA />
       </main>

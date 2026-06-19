@@ -1,4 +1,3 @@
-import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import Reveal from "./primitives/Reveal";
 import { serif } from "./primitives/theme";
@@ -68,22 +67,14 @@ export default function FinalCTA() {
               Launch AI-powered voice agents that qualify prospects and book
               meetings automatically.
             </p>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 mt-9">
+            <div className="flex justify-center mt-9">
               <a
-                href="https://tellaigent.ai"
-                target="_blank"
-                rel="noopener noreferrer"
+                href="mailto:alex.buckley@aifuturegroup.ai"
                 className="px-8 py-3.5 rounded-xl text-[14px] font-semibold text-white bg-blue-600 hover:bg-blue-500 transition-all hover:scale-[1.02] active:scale-[0.99] text-center"
                 style={{ boxShadow: "0 12px 40px -8px rgba(37,99,235,0.7)" }}
               >
-                Book a demo →
+                Contact us →
               </a>
-              <Link
-                to="/signup"
-                className="px-8 py-3.5 rounded-xl text-[14px] font-medium text-white border border-white/20 hover:border-white/40 hover:bg-white/[0.05] transition-all text-center"
-              >
-                Start your first campaign
-              </Link>
             </div>
           </div>
         </div>

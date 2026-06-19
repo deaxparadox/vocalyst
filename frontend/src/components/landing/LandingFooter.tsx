@@ -19,9 +19,9 @@ const COLUMNS: FooterColumn[] = [
   {
     title: "Product",
     links: [
-      { label: "Features", href: "#features" },
-      { label: "How it works", href: "#how-it-works" },
-      { label: "Why Tellaigent", href: "#why" },
+      { label: "Features", to: "/#features" },
+      { label: "How it works", to: "/#how-it-works" },
+      { label: "Why Tellaigent", to: "/#why" },
       { label: "Pricing", href: "https://tellaigent.ai" },
     ],
   },
@@ -31,7 +31,7 @@ const COLUMNS: FooterColumn[] = [
       { label: "Documentation", to: "/documentation" },
       { label: "API reference", to: "/documentation" },
       { label: "Guides", to: "/documentation" },
-      { label: "FAQ", href: "#faq" },
+      { label: "FAQ", to: "/#faq" },
     ],
   },
   {
@@ -40,7 +40,7 @@ const COLUMNS: FooterColumn[] = [
       { label: "About", href: "https://tellaigent.ai" },
       { label: "Careers", href: "https://tellaigent.ai" },
       { label: "Blog", href: "https://tellaigent.ai" },
-      { label: "Contact", href: "mailto:hello@tellaigent.ai" },
+      { label: "Contact", href: "mailto:alex.buckley@aifuturegroup.ai" },
     ],
   },
   {
@@ -152,7 +152,7 @@ export default function LandingFooter() {
                     setEmail(e.target.value);
                     setSent(false);
                   }}
-                  placeholder="you@company.com"
+                  placeholder="alex.buckley@aifuturegroup.ai"
                   className="flex-1 min-w-0 bg-transparent text-[13px] text-white placeholder-white/25 outline-none"
                 />
                 <button
@@ -204,9 +204,9 @@ export default function LandingFooter() {
 
         {/* Contact strip */}
         <div className="mt-12 flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-white/40">
-          <a href="mailto:hello@tellaigent.ai" className="inline-flex items-center gap-1.5 hover:text-white/70 transition-colors">
+          <a href="mailto:alex.buckley@aifuturegroup.ai" className="inline-flex items-center gap-1.5 hover:text-white/70 transition-colors">
             <Mail className="w-3.5 h-3.5" />
-            hello@tellaigent.ai
+            alex.buckley@aifuturegroup.ai
           </a>
           <span className="inline-flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5" />
@@ -242,7 +242,7 @@ export default function LandingFooter() {
             {[
               { label: "Privacy", href: "https://tellaigent.ai" },
               { label: "Terms", href: "https://tellaigent.ai" },
-              { label: "Contact", href: "mailto:hello@tellaigent.ai" },
+              { label: "Contact", href: "mailto:alex.buckley@aifuturegroup.ai" },
             ].map((l) => {
               const external = l.href.startsWith("http");
               return (

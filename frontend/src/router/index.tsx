@@ -162,11 +162,7 @@ export const router =
 
     {
       path: "/documentation",
-      element: (
-        <ProtectedRoute>
-          <Documentation />
-        </ProtectedRoute>
-      ),
+      element: <Documentation />,
     },
 
     {

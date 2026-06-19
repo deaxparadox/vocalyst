@@ -5,10 +5,10 @@ import { Menu, X } from "lucide-react";
 import Logo from "@/components/branding/Logo";
 
 const NAV_LINKS = [
-  { label: "Features", href: "#features" },
-  { label: "How it works", href: "#how-it-works" },
-  { label: "Why Tellaigent", href: "#why" },
-  { label: "FAQ", href: "#faq" },
+  { label: "Features", to: "/#features" },
+  { label: "How it works", to: "/#how-it-works" },
+  { label: "Why Tellaigent", to: "/#why" },
+  { label: "FAQ", to: "/#faq" },
 ];
 
 export default function Navbar() {
@@ -42,19 +42,19 @@ export default function Navbar() {
       }`}
     >
       <div className="mx-auto max-w-[1200px] flex items-center justify-between gap-6 px-4 sm:px-6 lg:px-8 h-16">
-        <Logo variant="light" to="#top" priority height={44} />
+        <Logo variant="light" to="/" priority height={44} />
 
         {/* Desktop links */}
         <nav className="hidden md:flex items-center gap-1">
           {NAV_LINKS.map((l) => (
-            <a
+            <Link
               key={l.label}
-              href={l.href}
+              to={l.to}
               className="relative px-3 py-2 text-[13px] text-white/55 hover:text-white transition-colors font-medium group"
             >
               {l.label}
               <span className="absolute bottom-1 left-3 right-3 h-px bg-blue-400/70 scale-x-0 group-hover:scale-x-100 transition-transform origin-left" />
-            </a>
+            </Link>
           ))}
         </nav>
 
@@ -97,14 +97,14 @@ export default function Navbar() {
           >
             <div className="px-4 py-4 flex flex-col gap-1">
               {NAV_LINKS.map((l) => (
-                <a
+                <Link
                   key={l.label}
-                  href={l.href}
+                  to={l.to}
                   onClick={() => setOpen(false)}
                   className="px-3 py-2.5 text-[14px] text-white/70 hover:text-white hover:bg-white/[0.05] rounded-lg transition-colors font-medium"
                 >
                   {l.label}
-                </a>
+                </Link>
               ))}
               <div className="h-px bg-white/[0.07] my-2" />
               <Link

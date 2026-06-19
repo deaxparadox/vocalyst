@@ -1,4 +1,5 @@
 import { api, refresh } from "@/services/auth";
+import { useAuth } from "@/store/auth";
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
@@ -36,6 +37,7 @@ api.interceptors.response.use(
           refreshing ??
           refresh(stored).then((r) => {
             localStorage.setItem("token", r.access_token);
+            useAuth.getState().hydrate();
             return r.access_token;
           });
 

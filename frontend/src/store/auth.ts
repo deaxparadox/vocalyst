@@ -18,6 +18,10 @@ function readRefresh() {
   return localStorage.getItem("refresh_token");
 }
 
+export function getAuthToken(): string | null {
+  return useAuth.getState().token ?? readToken();
+}
+
 export const useAuth = create<AuthStore>((set) => ({
   token: readToken(),
   refreshToken: readRefresh(),

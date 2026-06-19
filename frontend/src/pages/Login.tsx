@@ -1,9 +1,10 @@
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useLocation, useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useEffect, useState } from "react";
 import { login, forgotPassword, formatAuthError } from "@/services/auth";
 import { useAuth } from "@/store/auth";
 import Logo from "@/components/branding/Logo";
+import { getSafeRedirect, signupPathWithRedirect } from "@/lib/redirect";
 
 type LoginForm = {
   email: string;
@@ -30,7 +31,20 @@ export default function Login() {
   } = useForm<ForgotForm>();
 
   const nav = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const setAuth = useAuth((s) => s.setAuth);
+  const token = useAuth((s) => s.token);
+
+  const redirectTo =
+    getSafeRedirect(searchParams.get("redirect")) ??
+    getSafeRedirect(location.state?.from?.pathname);
+
+  useEffect(() => {
+    if (token) {
+      nav(redirectTo ?? "/dashboard", { replace: true });
+    }
+  }, [token, redirectTo, nav]);
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
@@ -42,7 +56,7 @@ export default function Login() {
     try {
       const res = await login(data);
       setAuth(res.access_token, res.refresh_token);
-      nav("/dashboard");
+      nav(redirectTo ?? "/dashboard", { replace: true });
     } catch (err) {
       setError(formatAuthError(err));
     }
@@ -324,11 +338,21 @@ export default function Login() {
                 <p className="mt-6 text-center text-[12px] text-white/25 leading-relaxed">
                   Need access? Contact your administrator or email{" "}
                   <a
-                    href="mailto:hello@tellaigent.ai"
+                    href="mailto:alex.buckley@aifuturegroup.ai"
                     className="text-blue-400/70 hover:text-blue-400 transition-colors"
                   >
-                    hello@tellaigent.ai
+                    alex.buckley@aifuturegroup.ai
                   </a>
+                </p>
+
+                <p className="mt-5 text-center text-[13px] text-white/35">
+                  Don&apos;t have an account?{" "}
+                  <Link
+                    to={signupPathWithRedirect(redirectTo)}
+                    className="text-blue-400 hover:text-blue-300 transition-colors font-medium"
+                  >
+                    Sign up
+                  </Link>
                 </p>
               </form>
             </div>

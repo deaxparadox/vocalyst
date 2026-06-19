@@ -90,10 +90,11 @@
 
 
 import { useForm } from "react-hook-form";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import { formatAuthError, signup, validatePassword } from "@/services/auth";
 import Logo from "@/components/branding/Logo";
+import { loginPathWithRedirect } from "@/lib/redirect";
 
 type Form = {
   full_name: string;
@@ -110,13 +111,15 @@ export default function Signup() {
   } = useForm<Form>();
 
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
   const [error, setError] = useState("");
+  const loginPath = loginPathWithRedirect(searchParams.get("redirect"));
 
   const submit = async (v: Form) => {
     setError("");
     try {
       await signup(v);
-      nav("/login");
+      nav(loginPath);
     } catch (err) {
       setError(formatAuthError(err));
     }
@@ -321,7 +324,7 @@ export default function Signup() {
             {/* Login link */}
             <p className="text-center text-[13px] text-white/35">
               Already have an account?{" "}
-              <Link to="/login" className="text-violet-400 hover:text-violet-300 transition-colors font-medium">
+              <Link to={loginPath} className="text-violet-400 hover:text-violet-300 transition-colors font-medium">
                 Sign in
               </Link>
             </p>

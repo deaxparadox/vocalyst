@@ -17,8 +17,12 @@ import {
 } from "lucide-react";
 
 import AppLayout from "@/components/layout/AppLayout";
+import Navbar from "@/components/landing/Navbar";
+import LandingFooter from "@/components/landing/LandingFooter";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/store/auth";
+import { loginPathWithRedirect } from "@/lib/redirect";
 
 type Section = {
   id: string;
@@ -368,6 +372,7 @@ const SECTIONS: Section[] = [
 ];
 
 export default function Documentation() {
+  const token = useAuth((s) => s.token);
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string>(SECTIONS[0].id);
 
@@ -388,9 +393,8 @@ export default function Documentation() {
     }
   }
 
-  return (
-    <AppLayout>
-      <div className="space-y-6 max-w-6xl">
+  const content = (
+      <div className="space-y-6 max-w-6xl mx-auto">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
           <div className="min-w-0">
@@ -514,7 +518,19 @@ export default function Documentation() {
           </article>
         </div>
       </div>
-    </AppLayout>
+  );
+
+  if (token) {
+    return <AppLayout>{content}</AppLayout>;
+  }
+
+  return (
+    <div className="min-h-screen bg-[#05060f] text-white flex flex-col">
+      <Navbar />
+      <div aria-hidden className="h-16 shrink-0" />
+      <main className="relative z-10 flex-1 px-5 sm:px-8 lg:px-10 pb-10">{content}</main>
+      <LandingFooter />
+    </div>
   );
 }
 
@@ -547,9 +563,12 @@ function Code({ children }: { children: React.ReactNode }) {
 }
 
 function Crumb({ to, children }: { to: string; children: React.ReactNode }) {
+  const token = useAuth((s) => s.token);
+  const destination = token ? to : loginPathWithRedirect(to);
+
   return (
     <Link
-      to={to}
+      to={destination}
       className="text-blue-400 hover:text-blue-300 underline-offset-2 hover:underline"
     >
       {children}
