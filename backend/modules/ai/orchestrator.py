@@ -1153,6 +1153,7 @@ class ConversationOrchestrator:
                 tts_session,
                 "Understood — I’ll take you off the list. Thanks for your time.",
             )
+            await self._await_speak_task()
             self.stop()
             return
 
@@ -1164,6 +1165,7 @@ class ConversationOrchestrator:
                 tts_session,
                 result.reply,
             )
+            await self._await_speak_task()
             self.stop()
             return
 
@@ -1175,6 +1177,7 @@ class ConversationOrchestrator:
                 tts_session,
                 result.call_complete_message,
             )
+            await self._await_speak_task()
             self.stop()
             return
 

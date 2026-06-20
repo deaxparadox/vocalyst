@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import uuid
+import zoneinfo
 from datetime import date, datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, call, patch
 
@@ -611,3 +612,190 @@ class TestPickAndConfirm:
 
         assert result.consumed
         assert state.phase == PHASE_FAILED
+
+
+# ---------------------------------------------------------------------------
+# N1 fix: alternatives use the lead's local date, not UTC date
+# ---------------------------------------------------------------------------
+
+
+class TestAlternativesTimezoneDate:
+    """Verify _check_and_book_or_suggest passes the lead's LOCAL date (not the
+    UTC date) to get_free_slots when a slot is busy.
+
+    Bug: start.astimezone(utc).date() gives the wrong calendar day for PST
+    leads requesting 4-6 PM (UTC crosses midnight) and AEST leads requesting
+    9 AM (UTC is the previous calendar day).  Fix uses
+    _today_in_timezone(state.timezone, _now=start) which returns the date in
+    the lead's timezone.
+    """
+
+    def _alt_slot(self, base: datetime) -> FreeSlot:
+        return FreeSlot(
+            start=base + timedelta(hours=1),
+            end=base + timedelta(hours=1, minutes=30),
+            start_display="alternative slot",
+            duration_minutes=30,
+        )
+
+    @pytest.mark.asyncio
+    async def test_pst_late_afternoon_uses_pst_date_not_utc_date(self):
+        """PST lead requests 5 PM Tuesday — UTC is midnight Wednesday.
+        Alternatives must be fetched for Tuesday PST, not Wednesday.
+
+        5 PM PST (UTC-8) = 01:00 UTC next day → UTC date is one day ahead.
+        Without fix: target_date = UTC date = Wednesday (wrong).
+        With fix:    target_date = PST date = Tuesday (correct).
+        """
+        pst = zoneinfo.ZoneInfo("America/Los_Angeles")
+        # 5 PM Tuesday June 23 PST (= 01:00 UTC Wednesday June 24)
+        start = datetime(2026, 6, 23, 17, 0, tzinfo=pst)
+
+        alt = self._alt_slot(start)
+        cal = MagicMock()
+        cal.is_slot_available = AsyncMock(return_value=False)
+        cal.get_free_slots = AsyncMock(return_value=[alt])
+
+        state = _make_booking_state(timezone="America/Los_Angeles")
+        handler, _, _ = _make_booking_handler(cal_svc=cal, state=state)
+
+        with patch("modules.ai.booking_handler.SessionLocal"):
+            result = await handler._check_and_book_or_suggest(state, start)
+
+        assert result.consumed
+        assert state.phase == PHASE_SUGGESTING
+
+        _, kwargs = cal.get_free_slots.call_args
+        actual_date = kwargs["target_date"]
+
+        # Correct: Tuesday June 23 (PST date of the requested slot)
+        assert actual_date == date(2026, 6, 23), (
+            f"Expected PST date 2026-06-23 but got {actual_date}. "
+            f"UTC date would have been 2026-06-24 — that is the N1 bug."
+        )
+
+    @pytest.mark.asyncio
+    async def test_pst_4pm_exact_midnight_utc_uses_pst_date(self):
+        """4 PM PST = exactly midnight UTC (date boundary).
+        target_date must be the PST date, not the UTC date.
+        """
+        pst = zoneinfo.ZoneInfo("America/Los_Angeles")
+        # 4 PM Monday June 22 PST = 00:00 UTC Tuesday June 23
+        start = datetime(2026, 6, 22, 16, 0, tzinfo=pst)
+
+        alt = self._alt_slot(start)
+        cal = MagicMock()
+        cal.is_slot_available = AsyncMock(return_value=False)
+        cal.get_free_slots = AsyncMock(return_value=[alt])
+
+        state = _make_booking_state(timezone="America/Los_Angeles")
+        handler, _, _ = _make_booking_handler(cal_svc=cal, state=state)
+
+        with patch("modules.ai.booking_handler.SessionLocal"):
+            await handler._check_and_book_or_suggest(state, start)
+
+        _, kwargs = cal.get_free_slots.call_args
+        actual_date = kwargs["target_date"]
+
+        # PST date = Monday June 22; UTC date = Tuesday June 23
+        assert actual_date == date(2026, 6, 22), (
+            f"Expected Monday 2026-06-22 (PST) but got {actual_date}."
+        )
+
+    @pytest.mark.asyncio
+    async def test_aest_morning_uses_aest_date_not_utc_date(self):
+        """AEST lead requests 9 AM Monday — UTC is 11 PM Sunday (previous day).
+        Alternatives must be fetched for Monday AEST, not Sunday.
+
+        9 AM AEST (UTC+10) = 23:00 UTC previous day → UTC date is one behind.
+        Without fix: target_date = UTC date = Sunday (wrong).
+        With fix:    target_date = AEST date = Monday (correct).
+        """
+        aest = zoneinfo.ZoneInfo("Australia/Sydney")
+        # 9 AM Monday June 22 AEST (= 23:00 UTC Sunday June 21)
+        start = datetime(2026, 6, 22, 9, 0, tzinfo=aest)
+
+        alt = self._alt_slot(start)
+        cal = MagicMock()
+        cal.is_slot_available = AsyncMock(return_value=False)
+        cal.get_free_slots = AsyncMock(return_value=[alt])
+
+        state = _make_booking_state(timezone="Australia/Sydney")
+        handler, _, _ = _make_booking_handler(cal_svc=cal, state=state)
+
+        with patch("modules.ai.booking_handler.SessionLocal"):
+            result = await handler._check_and_book_or_suggest(state, start)
+
+        assert result.consumed
+        assert state.phase == PHASE_SUGGESTING
+
+        _, kwargs = cal.get_free_slots.call_args
+        actual_date = kwargs["target_date"]
+
+        # Correct: Monday June 22 (AEST date of the requested slot)
+        assert actual_date == date(2026, 6, 22), (
+            f"Expected AEST date 2026-06-22 (Monday) but got {actual_date}. "
+            f"UTC date would have been 2026-06-21 (Sunday) — that is the N1 bug."
+        )
+
+    @pytest.mark.asyncio
+    async def test_ist_midday_control_case(self):
+        """IST lead requests 2 PM — UTC is 8:30 AM same day.
+        Both UTC date and IST date are the same; the fix is a no-op here.
+        Verifies the fix does not break IST leads.
+        """
+        ist = zoneinfo.ZoneInfo("Asia/Kolkata")
+        # 2 PM Wednesday June 24 IST (= 08:30 UTC June 24 — same date)
+        start = datetime(2026, 6, 24, 14, 0, tzinfo=ist)
+
+        alt = self._alt_slot(start)
+        cal = MagicMock()
+        cal.is_slot_available = AsyncMock(return_value=False)
+        cal.get_free_slots = AsyncMock(return_value=[alt])
+
+        state = _make_booking_state(timezone="Asia/Kolkata")
+        handler, _, _ = _make_booking_handler(cal_svc=cal, state=state)
+
+        with patch("modules.ai.booking_handler.SessionLocal"):
+            result = await handler._check_and_book_or_suggest(state, start)
+
+        assert result.consumed
+        assert state.phase == PHASE_SUGGESTING
+
+        _, kwargs = cal.get_free_slots.call_args
+        actual_date = kwargs["target_date"]
+
+        assert actual_date == date(2026, 6, 24), (
+            f"Expected 2026-06-24 for IST midday but got {actual_date}."
+        )
+
+    @pytest.mark.asyncio
+    async def test_est_afternoon_control_case(self):
+        """EST lead requests 3 PM — UTC is 8 PM same day.
+        EST business hours never cross UTC midnight; no date difference.
+        Verifies the fix does not break EST leads.
+        """
+        est = zoneinfo.ZoneInfo("America/New_York")
+        # 3 PM Thursday June 25 EST (= 20:00 UTC June 25 — same date)
+        start = datetime(2026, 6, 25, 15, 0, tzinfo=est)
+
+        alt = self._alt_slot(start)
+        cal = MagicMock()
+        cal.is_slot_available = AsyncMock(return_value=False)
+        cal.get_free_slots = AsyncMock(return_value=[alt])
+
+        state = _make_booking_state(timezone="America/New_York")
+        handler, _, _ = _make_booking_handler(cal_svc=cal, state=state)
+
+        with patch("modules.ai.booking_handler.SessionLocal"):
+            result = await handler._check_and_book_or_suggest(state, start)
+
+        assert result.consumed
+        assert state.phase == PHASE_SUGGESTING
+
+        _, kwargs = cal.get_free_slots.call_args
+        actual_date = kwargs["target_date"]
+
+        assert actual_date == date(2026, 6, 25), (
+            f"Expected 2026-06-25 for EST afternoon but got {actual_date}."
+        )

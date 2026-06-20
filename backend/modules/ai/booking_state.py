@@ -28,6 +28,17 @@ from config.settings import settings
 
 log = get_logger("ai.booking_state")
 
+# Module-level singleton — one connection pool shared across all concurrent calls.
+_redis_client: aioredis.Redis | None = None
+
+
+def _get_redis_client() -> aioredis.Redis:
+    global _redis_client
+    if _redis_client is None:
+        _redis_client = aioredis.from_url(settings.REDIS_URL, decode_responses=True)
+    return _redis_client
+
+
 PHASE_IDLE = "idle"
 PHASE_ASKING_EMAIL = "asking_email"
 PHASE_ASKING_TIME = "asking_time"
@@ -90,9 +101,7 @@ class BookingMemory:
     """Async Redis facade for per-call booking state."""
 
     def __init__(self, client: aioredis.Redis | None = None) -> None:
-        self._r: aioredis.Redis = client or aioredis.from_url(
-            settings.REDIS_URL, decode_responses=True
-        )
+        self._r: aioredis.Redis = client or _get_redis_client()
         self._ttl = settings.AI_MEMORY_TTL_SECONDS
 
     async def get(self, call_id: str) -> BookingState:

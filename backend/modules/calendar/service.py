@@ -265,7 +265,7 @@ class CalendarService:
 
     async def get_free_slots(
         self,
-        db,
+        db=None,
         *,
         org_id: uuid.UUID,
         target_date: date,
@@ -301,23 +301,30 @@ class CalendarService:
             except Exception as exc:
                 log.warning("calendar.FREE_SLOTS_CACHE_ERROR", error=str(exc))
 
-        row = self.get_integration(db, org_id)
-        log.info(
-            "calendar.GET_FREE_SLOTS_DB_ROW",
-            org_id=str(org_id),
-            calendar_id=row.calendar_id,
-            calendar_email=row.calendar_email,
-            token_expiry=str(row.token_expiry),
-        )
-        slots = await asyncio.to_thread(
-            self._fetch_free_slots_sync,
-            row,
-            db=db,
-            target_date=target_date,
-            duration_minutes=duration_minutes,
-            tz_name=timezone,
-            count=count,
-        )
+        def _run():
+            from database.session import SessionLocal as _SL
+            _db = _SL()
+            try:
+                row = self.get_integration(_db, org_id)
+                log.info(
+                    "calendar.GET_FREE_SLOTS_DB_ROW",
+                    org_id=str(org_id),
+                    calendar_id=row.calendar_id,
+                    calendar_email=row.calendar_email,
+                    token_expiry=str(row.token_expiry),
+                )
+                return self._fetch_free_slots_sync(
+                    row,
+                    db=_db,
+                    target_date=target_date,
+                    duration_minutes=duration_minutes,
+                    tz_name=timezone,
+                    count=count,
+                )
+            finally:
+                _db.close()
+
+        slots = await asyncio.to_thread(_run)
 
         if self._redis and slots:
             try:
@@ -494,7 +501,7 @@ class CalendarService:
 
     async def is_slot_available(
         self,
-        db,
+        db=None,
         *,
         org_id: uuid.UUID,
         start: datetime,
@@ -507,21 +514,24 @@ class CalendarService:
             start_tzinfo=str(start.tzinfo),
             duration_minutes=duration_minutes,
         )
-        row = self.get_integration(db, org_id)
-        log.info(
-            "calendar.IS_SLOT_AVAILABLE_DB_ROW",
-            org_id=str(org_id),
-            calendar_id=row.calendar_id,
-            calendar_email=row.calendar_email,
-            token_expiry=str(row.token_expiry),
-        )
-        return await asyncio.to_thread(
-            self._check_slot_sync,
-            row,
-            db=db,
-            start=start,
-            duration_minutes=duration_minutes,
-        )
+
+        def _run():
+            from database.session import SessionLocal as _SL
+            _db = _SL()
+            try:
+                row = self.get_integration(_db, org_id)
+                log.info(
+                    "calendar.IS_SLOT_AVAILABLE_DB_ROW",
+                    org_id=str(org_id),
+                    calendar_id=row.calendar_id,
+                    calendar_email=row.calendar_email,
+                    token_expiry=str(row.token_expiry),
+                )
+                return self._check_slot_sync(row, db=_db, start=start, duration_minutes=duration_minutes)
+            finally:
+                _db.close()
+
+        return await asyncio.to_thread(_run)
 
     def _check_slot_sync(
         self,
@@ -619,7 +629,7 @@ class CalendarService:
 
     async def book_meeting(
         self,
-        db,
+        db=None,
         *,
         org_id: uuid.UUID,
         start: datetime,
@@ -631,20 +641,27 @@ class CalendarService:
         organizer_email: Optional[str] = None,
         timezone: str = "UTC",
     ) -> BookedEvent:
-        row = self.get_integration(db, org_id)
-        return await asyncio.to_thread(
-            self._book_meeting_sync,
-            row,
-            db=db,
-            start=start,
-            duration_minutes=duration_minutes,
-            title=title,
-            description=description,
-            attendee_email=attendee_email,
-            attendee_name=attendee_name,
-            organizer_email=organizer_email or row.calendar_email,
-            tz_name=timezone,
-        )
+        def _run():
+            from database.session import SessionLocal as _SL
+            _db = _SL()
+            try:
+                row = self.get_integration(_db, org_id)
+                return self._book_meeting_sync(
+                    row,
+                    db=_db,
+                    start=start,
+                    duration_minutes=duration_minutes,
+                    title=title,
+                    description=description,
+                    attendee_email=attendee_email,
+                    attendee_name=attendee_name,
+                    organizer_email=organizer_email or row.calendar_email,
+                    tz_name=timezone,
+                )
+            finally:
+                _db.close()
+
+        return await asyncio.to_thread(_run)
 
     def _book_meeting_sync(
         self,

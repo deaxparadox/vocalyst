@@ -42,7 +42,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Optional
 
 from common.logging import get_logger
@@ -379,10 +379,20 @@ class BookingHandler:
         )
         log.info("booking.INTENT_DETECTED", call_id=state.call_id, user_text=user_text)
 
-        # Verify the calendar integration is reachable before entering the flow
-        db = SessionLocal()
+        # Verify the calendar integration is reachable before entering the flow.
+        # Run in a worker thread so the sync DB call doesn't block the event loop.
+        org_uuid_check = uuid.UUID(state.org_id)
+        cal = self._cal
+
+        def _connectivity_check():
+            db = SessionLocal()
+            try:
+                cal.get_integration(db, org_uuid_check)
+            finally:
+                db.close()
+
         try:
-            self._cal.get_integration(db, uuid.UUID(state.org_id))
+            await asyncio.to_thread(_connectivity_check)
         except NoCalendarError:
             log.warning(
                 "BOOKING_FAILED",
@@ -437,8 +447,6 @@ class BookingHandler:
                 speak_override=_CALENDAR_UNAVAILABLE_MSG,
                 consumed=True,
             )
-        finally:
-            db.close()
 
         # Capture slot from the same utterance when the user names a time.
         await self._capture_slot_hint(state, user_text=user_text)
@@ -732,23 +740,21 @@ class BookingHandler:
 
     async def _pick_and_confirm(self, state: BookingState) -> BookingTurnResult:
         """Find earliest free slot and confirm verbally before booking."""
-        today = datetime.now(timezone.utc).date()
+        today_utc = datetime.now(timezone.utc).date()
         today_in_tz = _today_in_timezone(state.timezone)
+        target_date = date.fromisoformat(today_in_tz)
         log.info(
             "booking.PICKING_FREE_SLOT",
             call_id=state.call_id,
-            target_date_utc=str(today),
+            target_date_utc=str(today_utc),
             target_date_in_lead_tz=today_in_tz,
             duration_minutes=state.duration_minutes,
             timezone=state.timezone,
-            note="target_date uses UTC date — may differ from lead's local date",
         )
-        db = SessionLocal()
         try:
             slots = await self._cal.get_free_slots(
-                db,
                 org_id=uuid.UUID(state.org_id),
-                target_date=today,
+                target_date=target_date,
                 duration_minutes=state.duration_minutes,
                 timezone=state.timezone,
                 count=1,
@@ -757,7 +763,7 @@ class BookingHandler:
                 "booking.FREE_SLOTS_RESULT",
                 call_id=state.call_id,
                 count=len(slots),
-                target_date=str(today),
+                target_date=str(target_date),
             )
         except (NoCalendarError, CalendarAuthError) as exc:
             log.warning(
@@ -795,8 +801,6 @@ class BookingHandler:
                 error=str(exc),
             )
             slots = []
-        finally:
-            db.close()
 
         if not slots:
             state.phase = PHASE_ASKING_TIME
@@ -838,10 +842,8 @@ class BookingHandler:
             lead_email=state.lead_email,
             timezone=state.timezone,
         )
-        db = SessionLocal()
         try:
             available = await self._cal.is_slot_available(
-                db,
                 org_id=uuid.UUID(state.org_id),
                 start=start,
                 duration_minutes=state.duration_minutes,
@@ -901,24 +903,24 @@ class BookingHandler:
                 ),
                 consumed=True,
             )
-        finally:
-            db.close()
 
         if available:
             return await self._do_book(state, start)
 
-        # Slot is genuinely busy — find alternatives on the same day
+        # Slot is genuinely busy — find alternatives on the same day in the
+        # lead's local timezone (not UTC, which can be a different calendar day
+        # for Western US and early-morning AEST/JST leads).
         log.info(
             "booking.SLOT_BUSY_FINDING_ALTERNATIVES",
             call_id=state.call_id,
             start=start.isoformat(),
         )
-        db = SessionLocal()
         try:
             alternatives = await self._cal.get_free_slots(
-                db,
                 org_id=uuid.UUID(state.org_id),
-                target_date=start.astimezone(timezone.utc).date(),
+                target_date=date.fromisoformat(
+                    _today_in_timezone(state.timezone, _now=start)
+                ),
                 duration_minutes=state.duration_minutes,
                 timezone=state.timezone,
                 count=3,
@@ -974,8 +976,6 @@ class BookingHandler:
                 ),
                 consumed=True,
             )
-        finally:
-            db.close()
 
         if not alternatives:
             state.phase = PHASE_ASKING_TIME
@@ -1053,10 +1053,8 @@ class BookingHandler:
             duration_minutes=state.duration_minutes,
             timezone=state.timezone,
         )
-        db = SessionLocal()
         try:
             event = await self._cal.book_meeting(
-                db,
                 org_id=uuid.UUID(state.org_id),
                 start=start,
                 duration_minutes=state.duration_minutes,
@@ -1132,8 +1130,6 @@ class BookingHandler:
                 ),
                 consumed=True,
             )
-        finally:
-            db.close()
 
         state.phase = PHASE_BOOKED
         state.booked_event_id = event.event_id
@@ -1230,18 +1226,18 @@ class BookingHandler:
             except ValueError:
                 pass
 
-        db = SessionLocal()
-        try:
-            if org_uuid is not None:
+        if org_uuid is not None:
+            def _lookup_sender_name():
                 from modules.organization_email.service import OrganizationEmailService
-
+                db = SessionLocal()
                 try:
                     sender = OrganizationEmailService.resolve_sender(db, org_uuid)
-                    organizer_name = sender.sender_name
+                    return sender.sender_name
                 except ValueError:
-                    pass
-        finally:
-            db.close()
+                    return "Our Team"
+                finally:
+                    db.close()
+            organizer_name = await asyncio.to_thread(_lookup_sender_name)
 
         lead_sent = False
         # Email to the lead
@@ -1316,18 +1312,25 @@ class BookingHandler:
         # Email to the organizer (calendar owner) if different from the lead
         organizer_email = getattr(event, "organizer_email", None)
         if not organizer_email:
-            # Try to get from the calendar integration row
+            # Fetch organizer email from the calendar integration row in a worker
+            # thread so the sync DB call doesn't block the event loop.
             try:
-                from modules.calendar.model import CalendarIntegration
-                db = SessionLocal()
-                try:
-                    row = db.query(CalendarIntegration).filter_by(
-                        organization_id=uuid.UUID(state.org_id), provider="google"
-                    ).first()
-                    if row:
-                        organizer_email = row.calendar_email
-                finally:
-                    db.close()
+                org_id_for_lookup = state.org_id
+
+                def _lookup_organizer_email():
+                    from modules.calendar.model import CalendarIntegration
+                    db = SessionLocal()
+                    try:
+                        row = db.query(CalendarIntegration).filter_by(
+                            organization_id=uuid.UUID(org_id_for_lookup), provider="google"
+                        ).first()
+                        return row.calendar_email if row else None
+                    except Exception:
+                        return None
+                    finally:
+                        db.close()
+
+                organizer_email = await asyncio.to_thread(_lookup_organizer_email)
             except Exception:
                 pass
 
@@ -1391,17 +1394,17 @@ class BookingHandler:
         org_uuid = uuid.UUID(state.org_id) if state.org_id else None
         organizer_name = "Our Team"
         if org_uuid is not None:
-            db_lookup = SessionLocal()
-            try:
+            def _lookup_sender_name_retry():
                 from modules.organization_email.service import OrganizationEmailService
-
+                db_lookup = SessionLocal()
                 try:
                     sender = OrganizationEmailService.resolve_sender(db_lookup, org_uuid)
-                    organizer_name = sender.sender_name
+                    return sender.sender_name
                 except ValueError:
-                    pass
-            finally:
-                db_lookup.close()
+                    return "Our Team"
+                finally:
+                    db_lookup.close()
+            organizer_name = await asyncio.to_thread(_lookup_sender_name_retry)
 
         sent = False
         if state.lead_email and _is_valid_email(state.lead_email):
