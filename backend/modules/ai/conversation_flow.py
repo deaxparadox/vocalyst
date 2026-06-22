@@ -322,7 +322,6 @@ def flow_instruction_block(state: ConversationFlowState) -> str:
     lines = [
         "PLAYBOOK FLOW RULES (mandatory):",
         "- Never repeat a completed stage.",
-        "- Ask at most one new playbook question per turn.",
     ]
 
     if state.identity_asked or state.stage_done(STAGE_IDENTITY):
@@ -398,11 +397,6 @@ def booking_truth_block(
             "- Confirmation email has NOT been sent yet. Do NOT claim you "
             "sent or will send email unless the booking system confirms it."
         )
-
-    lines.append(
-        "- Do NOT state specific dates or times yourself — the scheduling system "
-        "surfaces real availability. Offer to find a time and let it propose slots."
-    )
     return "\n".join(lines)
 
 

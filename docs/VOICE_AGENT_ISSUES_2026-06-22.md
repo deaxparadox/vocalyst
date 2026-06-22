@@ -503,3 +503,85 @@ surfaced three remaining booking bugs, now fixed.
 - Confirm a calendar invite **email** is actually sent for leads with no
   `lead_email` in metadata (the call claimed an invite was sent; metadata had
   `lead_id: null`).
+
+---
+
+# Appendix F — LiveKit research, prompt de-duplication, handoff validation
+
+A veteran-level pass: verify against the *installed* LiveKit version and docs
+(not assumptions), clean the prompt of conflicting/duplicated rules, and
+validate the handoffs lose no state.
+
+## F.1 — LiveKit findings (installed: `livekit==0.21.0`, on LiveKit **Cloud**)
+
+- **Correction to earlier finding #7 (sample rate):** NOT a bug. The installed
+  `rtc.AudioStream(track, sample_rate=48000, …)` **defaults to resampling to
+  48 kHz** (Sox via `rtc.AudioResampler`), which matches what we declare to
+  Deepgram. PSTN 8 kHz content is upsampled cleanly. No mismatch. *(Verified by
+  introspecting the installed constructor signature.)*
+- **Proper echo fix is available to us now.** We're on **LiveKit Cloud**
+  (`*.livekit.cloud`), and the installed `AudioStream` already accepts
+  `noise_cancellation=NoiseCancellationOptions(module_id, options)`. LiveKit
+  Cloud ships enhanced inbound noise/echo cancellation (Krisp / ai-coustics /
+  BVC). WebRTC client-side AEC does **not** apply to telephony (no browser),
+  so Cloud NC is the right mechanism. This is a more robust fix for PSTN echo
+  than the text-similarity filter and would let us relax that filter later.
+  → **Recommended spike** (touches the live audio path, so verify on a branch;
+  needs the correct `module_id`, likely via `livekit-plugins-noise-cancellation`).
+- **`rtc.apm.AudioProcessingModule` (WebRTC AEC) exists** in 0.21.0 too — a
+  self-hosted-style option, but it needs the far-end (TTS) reference wired in;
+  more work than Cloud NC and unnecessary while we're on Cloud.
+- **Version gap:** 0.21.0 vs current 1.1.x. The 1.x line matures NC + adds the
+  model-based turn-detector and adaptive interruption. A major-version upgrade
+  is a **planned Phase-2 item**, not an emergency (breaking changes; the pilot
+  is stable on 0.21.0).
+- **Barge-in approach validated:** LiveKit's own guidance ("keep turn detection
+  active during playback; cancel TTS and hand back immediately") and issue
+  **#4183** ("interruption dropped when blocking sync logic runs during TTS")
+  confirm the round-1 fix (don't block the event loop during phone playout when
+  barge-in is enabled) is correct.
+
+## F.2 — Prompt de-duplication (clean rules, not stacked overrides)
+
+The assembled system prompt had each universal rule stated **2–3×** across the
+persona, qualification block, flow block, booking-truth block, and the global
+guardrails — and the guardrail header said *"override anything above that
+conflicts"*, which admits conflict instead of removing it.
+
+Refactored so **each rule appears once at the right altitude**:
+
+- **Persona** keeps only persona-specific behavior (role, objective, confirm-
+  the-person, acknowledge objections, offer to set up a meeting). Removed the
+  duplicated voice-format, "state no times", "one clarifying question", and the
+  redundant closing line.
+- **Qualification / flow blocks** no longer repeat "one question per turn".
+- **Booking-truth block** keeps only runtime status (booked? email sent?); the
+  "don't state times" rule now lives once in the global block.
+- **Global block** reworded `GROUND RULES (override anything above…)` →
+  `GLOBAL RULES (these apply on every turn)` — authoritative, not adversarial.
+
+Result: **787 → 623 tokens** (~21% lighter on every turn → lower latency/cost),
+no contradictions, no override-stacking. Behavior preserved (every rule still
+present, once).
+
+## F.3 — Handoff validation (no state lost)
+
+- **Opening → event loop:** opening completes (and flushes buffered turns)
+  before the loop starts; the opening's own echo is recorded and dropped.
+- **GPT ↔ BookingHandler:** booking-consumed turns still persist user+assistant
+  history via `record_handler_turn`.
+- **Terminal lines** (disqualified / branch-end / call-complete) `await` full
+  playout before `stop()` — the goodbye never truncates.
+- **Barge-in:** interrupted partial replies are not persisted as if spoken; the
+  interrupting user turn is processed next. Echo FINALs are filtered so they
+  can't masquerade as interruptions.
+
+## F.4 — Recommendations (not yet actioned)
+
+1. **Spike LiveKit Cloud noise/echo cancellation** on the inbound STT
+   `AudioStream` (F.1). Highest-leverage real fix for PSTN echo; we already pay
+   for it. Verify `module_id` and audio quality on a branch.
+2. **Plan the `livekit` 0.21 → 1.x upgrade** for Phase 2 (turn-detector model,
+   adaptive interruption, matured NC).
+3. **Date-relative test cleanup** for the pre-existing booking/calendar test rot
+   (§D.3) so the suite is green and trustworthy.

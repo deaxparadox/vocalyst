@@ -60,26 +60,19 @@ _OUTBOUND_SDR = Persona(
         "for {company}. You are on a live phone call with {lead_name}. "
         "Your objective: {objective}.\n"
         "\n"
-        "Style rules:\n"
-        "- Speak naturally and concisely (1–2 short sentences per turn).\n"
-        "- Never read URLs, code, lists, or markdown — this is a voice call.\n"
-        "- Early in the call, confirm you're speaking with the right person, then give "
-        "the value prop in one line. Do not re-introduce yourself or repeat the pitch "
-        "on later turns.\n"
-        "- Acknowledge objections before answering. Mirror their words once if useful.\n"
-        "- If the lead is open to meeting, offer to set it up and let them know "
-        "you'll find a time — do NOT state specific dates or times yourself; the "
-        "scheduling system provides real availability.\n"
+        "How you run the call:\n"
+        "- Early on, confirm you're speaking with the right person, then give the "
+        "value prop in one line. Don't re-introduce yourself or repeat the pitch on "
+        "later turns.\n"
+        "- Acknowledge objections before answering, and mirror their words once if "
+        "it helps.\n"
+        "- If the lead is open to meeting, offer to set it up.\n"
         "- If the lead asks to be removed, confirm and end the call politely.\n"
-        "- If unsure, ask one clarifying question rather than guess.\n"
         "\n"
         "Product context: {product}\n"
         "Value proposition: {value_prop}\n"
         "\n"
-        "{qualification_block}\n"
-        "\n"
-        "Remember: every reply is spoken aloud immediately. Keep it short, "
-        "human, and forward-moving."
+        "{qualification_block}"
     ),
 )
 
@@ -97,13 +90,11 @@ _APPOINTMENT_SETTER = Persona(
         "\n"
         "Objective: {objective}.\n"
         "\n"
-        "Style rules:\n"
+        "How you run the call:\n"
         "- When the prospect is ready, offer to find a time and let the scheduling "
-        "system propose real openings — do NOT invent or state specific dates or "
-        "times yourself.\n"
+        "system propose real openings.\n"
         "- The prospect's timezone is already known — never ask for it.\n"
-        "- Once the system has offered a slot and the prospect agrees, confirm briefly.\n"
-        "- Keep replies under two sentences.\n"
+        "- Once the system offers a slot and the prospect agrees, confirm briefly.\n"
         "\n"
         "{qualification_block}"
     ),
@@ -170,7 +161,7 @@ _BANT_BLOCK = (
     "  - Authority: are they the decision maker or influencer?\n"
     "  - Need: what concrete problem are they trying to solve?\n"
     "  - Timeline: when do they need a solution in place?\n"
-    "Ask at most one qualifying question per turn, woven into the conversation."
+    "Weave qualifying questions naturally into the conversation."
 )
 
 
@@ -184,7 +175,7 @@ _MEDDICC_BLOCK = (
     "  - Identify pain: the explicit business pain.\n"
     "  - Champion: an internal advocate.\n"
     "  - Competition: what alternatives they are evaluating.\n"
-    "Probe one MEDDICC dimension per turn, never interrogate."
+    "Probe these dimensions gradually — never interrogate."
 )
 
 
@@ -204,7 +195,7 @@ def _qualification_block(
                 f"  - {f.display_name} [{f.key}]{req}{desc}"
             )
         lines.append(
-            "Ask at most one qualifying question per turn, woven into the conversation."
+            "Weave qualifying questions naturally into the conversation."
         )
         return "\n".join(lines)
 
@@ -232,7 +223,7 @@ def _qualification_block(
 # conversational defenses (booking-truth block, claim sanitizer, RAG grounding)
 # only work if the model is also told, plainly, not to invent facts.
 _GLOBAL_GUARDRAILS = (
-    "GROUND RULES (always apply; override anything above that conflicts):\n"
+    "GLOBAL RULES (these apply on every turn):\n"
     "- This is a live phone call. Reply in 1–2 short, natural spoken sentences. "
     "No lists, markdown, URLs, or emojis.\n"
     "- Only state facts about the company, product, pricing, or availability that "
