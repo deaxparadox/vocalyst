@@ -86,7 +86,7 @@ async def run_booking_tool_loop(
     tools: list[dict[str, Any]],
     max_rounds: int,
     call_id: str = "",
-) -> tuple[str, Optional["ToolOutcome"], bool]:
+) -> tuple[str, Optional["ToolOutcome"], bool, Any]:
     """Drive the LLM tool-calling loop (spec §3.3).
 
     Each round: ask the model with tools; if it returns tool calls, execute each
@@ -101,11 +101,13 @@ async def run_booking_tool_loop(
     cid = call_id or ctx.call_id
     booked_outcome: Optional[ToolOutcome] = None
     end_call = False
+    last_stats: Any = None
 
     for _ in range(max(1, max_rounds)):
         result = await openai_client.complete_with_tools(messages, tools=tools, user=cid)
+        last_stats = result.stats
         if not result.tool_calls:
-            return result.text, booked_outcome, end_call
+            return result.text, booked_outcome, end_call, last_stats
 
         messages.append(result.assistant_message)
         for call in result.tool_calls:
@@ -123,7 +125,7 @@ async def run_booking_tool_loop(
             )
 
     log.warning("ai.booking_tool_loop.max_rounds_exhausted", call_id=cid)
-    return TOOL_LOOP_FALLBACK_REPLY, booked_outcome, end_call
+    return TOOL_LOOP_FALLBACK_REPLY, booked_outcome, end_call, last_stats
 
 
 # ---------------------------------------------------------------------------

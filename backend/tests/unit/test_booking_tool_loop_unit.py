@@ -15,12 +15,15 @@ import pytest
 from modules.ai.booking_tools import BookingToolContext, ToolOutcome, run_booking_tool_loop
 
 
-def _result(text="", tool_calls=None):
-    """Mimic ToolTurnResult (duck-typed): text + parsed tool_calls + raw msg."""
+def _result(text="", tool_calls=None, latency_ms=42):
+    """Mimic ToolTurnResult (duck-typed): text + parsed tool_calls + raw msg + stats."""
     return SimpleNamespace(
         text=text,
         tool_calls=tool_calls or [],
         assistant_message={"role": "assistant", "content": text or None},
+        stats=SimpleNamespace(
+            latency_ms=latency_ms, completion_tokens=7, prompt_tokens=100,
+        ),
     )
 
 
@@ -56,7 +59,7 @@ async def test_no_tool_calls_returns_text_without_executing():
     client = _FakeClient([_result(text="Sure, what day works for you?")])
     execu = _FakeExecutor([])
 
-    reply, booked, end_call = await run_booking_tool_loop(
+    reply, booked, end_call, stats = await run_booking_tool_loop(
         openai_client=client, messages=[{"role": "user", "content": "hi"}],
         executor=execu, ctx=_CTX, tools=[], max_rounds=3,
     )
@@ -64,6 +67,7 @@ async def test_no_tool_calls_returns_text_without_executing():
     assert reply == "Sure, what day works for you?"
     assert booked is None and end_call is False
     assert execu.ran == []  # never executed a tool
+    assert stats is not None and stats.latency_ms == 42  # real telemetry, not zeroed
 
 
 @pytest.mark.asyncio
@@ -74,7 +78,7 @@ async def test_tool_call_then_text_executes_and_appends_tool_message():
     ])
     execu = _FakeExecutor([ToolOutcome(payload={"slots": [{"display": "2 PM"}]})])
 
-    reply, booked, end_call = await run_booking_tool_loop(
+    reply, booked, end_call, stats = await run_booking_tool_loop(
         openai_client=client, messages=[{"role": "user", "content": "tomorrow"}],
         executor=execu, ctx=_CTX, tools=[], max_rounds=3,
     )
@@ -97,7 +101,7 @@ async def test_booked_outcome_is_surfaced():
         ToolOutcome(payload={"booked": True}, meeting_booked=True, booked_start_display="2 PM, June 23"),
     ])
 
-    reply, booked, end_call = await run_booking_tool_loop(
+    reply, booked, end_call, stats = await run_booking_tool_loop(
         openai_client=client, messages=[{"role": "user", "content": "the 2pm"}],
         executor=execu, ctx=_CTX, tools=[], max_rounds=3,
     )
@@ -114,7 +118,7 @@ async def test_rounds_exhausted_returns_fallback_not_crash():
     ])
     execu = _FakeExecutor([ToolOutcome(payload={"slots": []}) for _ in range(5)])
 
-    reply, booked, end_call = await run_booking_tool_loop(
+    reply, booked, end_call, stats = await run_booking_tool_loop(
         openai_client=client, messages=[{"role": "user", "content": "hi"}],
         executor=execu, ctx=_CTX, tools=[], max_rounds=2,
     )

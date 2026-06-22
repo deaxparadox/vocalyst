@@ -760,7 +760,7 @@ class AIService:
         )
 
         try:
-            reply_text, booked_outcome, end_call = await run_booking_tool_loop(
+            reply_text, booked_outcome, end_call, stats = await run_booking_tool_loop(
                 openai_client=self._openai,
                 messages=messages,
                 executor=executor,
@@ -776,7 +776,7 @@ class AIService:
         if booked_outcome is not None and booked_outcome.meeting_booked:
             await self.mark_call_booking_complete(call_id)
 
-        return (reply_text or self._fallback_reply()), ChatTurnStats(), bool(end_call)
+        return (reply_text or self._fallback_reply()), (stats or ChatTurnStats()), bool(end_call)
 
     async def _load_booking_context(self, call_id: str) -> dict:
         """Load booking ground-truth for prompt injection (best-effort)."""
