@@ -39,11 +39,14 @@ what triggers ``AIService.finalize_call``.
 from __future__ import annotations
 
 import asyncio
+import difflib
+import re
 import time
 import uuid
+from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import AsyncIterator
+from typing import AsyncIterator, Deque
 
 from common.logging import get_logger
 from config.settings import settings
@@ -67,6 +70,7 @@ from modules.ai.meeting import (
     detect_status as detect_meeting_status,
 )
 from modules.ai.booking_handler import BookingHandler
+from modules.ai.conversation_flow import is_direct_question
 from modules.ai.qualification import QualificationFramework
 from modules.ai.recovery import (
     HealthRegistry,
@@ -88,6 +92,58 @@ from modules.tts.exceptions import TTSError
 from modules.tts.streamer import BargeInInterrupted, TTSSession, TTSStreamer
 
 log = get_logger("ai.orchestrator")
+
+
+# ---------------------------------------------------------------------------
+# Echo / self-utterance detection
+# ---------------------------------------------------------------------------
+#
+# On a PSTN call the agent's own TTS audio leaks back over the line (acoustic
+# echo on the caller's handset, or carrier line echo) and arrives on the SIP
+# participant's track — the very track we transcribe. ``ignore_identities``
+# only filters the agent's *LiveKit* track; it cannot filter this. Without a
+# text-level guard, the agent transcribes its own words, feeds them to GPT as
+# if the prospect said them, and replies to itself — the root cause of the
+# "random answers" / hallucination reports and of self barge-in.
+
+_ECHO_NORMALIZE_RE = re.compile(r"[^a-z0-9 ]+")
+
+
+def _normalize_for_echo(text: str) -> str:
+    """Lowercase, strip punctuation, collapse whitespace — for comparison."""
+
+    if not text:
+        return ""
+    return _ECHO_NORMALIZE_RE.sub(" ", text.lower()).strip()
+
+
+def _is_echo_of(candidate: str, recent_agent_texts: "deque[str]", *, threshold: float) -> bool:
+    """True when ``candidate`` looks like a recent agent utterance echoing back.
+
+    Uses three cheap signals against each recently-spoken (normalized) line:
+    1. fragment containment (echo is often a chunk of the agent's sentence),
+    2. overall sequence similarity (whole-line echo), and
+    3. token containment (most words came from the agent's line).
+    """
+
+    norm = _normalize_for_echo(candidate)
+    tokens = norm.split()
+    if len(tokens) < 2:
+        # Too short to attribute confidently — let other gates handle it.
+        return False
+    for agent_norm in recent_agent_texts:
+        if not agent_norm:
+            continue
+        if len(norm) >= 12 and (norm in agent_norm or agent_norm in norm):
+            return True
+        if difflib.SequenceMatcher(None, norm, agent_norm).ratio() >= threshold:
+            return True
+        agent_tokens = set(agent_norm.split())
+        if agent_tokens and len(tokens) >= 3:
+            overlap = sum(1 for t in tokens if t in agent_tokens) / len(tokens)
+            if overlap >= 0.8:
+                return True
+    return False
 
 
 # ---------------------------------------------------------------------------
@@ -150,6 +206,12 @@ class _LoopState:
     opening_complete: bool = False
     buffered_user_finals: list[str] = field(default_factory=list)
     last_speak_succeeded: bool = False
+    # Normalized text of the last few agent utterances, used to recognise and
+    # drop the agent's own voice echoing back over the PSTN line. Bounded so
+    # only genuinely recent speech is matched (older audio can't still echo).
+    recent_agent_texts: "Deque[str]" = field(
+        default_factory=lambda: deque(maxlen=6)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -619,6 +681,49 @@ class ConversationOrchestrator:
             )
             await self._handle_user_turn(tts_session, text)
 
+    # ------------------------------------------------------------------
+    # Transcript filtering (noise + self-echo)
+    # ------------------------------------------------------------------
+
+    def _is_echo(self, text: str) -> bool:
+        """Whether ``text`` matches a recently-spoken agent utterance."""
+
+        return _is_echo_of(
+            text,
+            self._state.recent_agent_texts,
+            threshold=settings.STT_ECHO_SIMILARITY_THRESHOLD,
+        )
+
+    def _should_drop_transcript(
+        self, text: str, *, confidence: float | None
+    ) -> bool:
+        """Reject a FINAL transcript that is line noise or the agent's echo.
+
+        A direct question from the prospect is never dropped as echo — even
+        when it reuses the agent's words — because answering it is exactly
+        the behaviour we want.
+        """
+
+        if (
+            confidence is not None
+            and confidence < settings.STT_MIN_CONFIDENCE
+        ):
+            log.info(
+                "ai.orchestrator.STT_LOW_CONFIDENCE_DROPPED",
+                call_id=self._call_id,
+                confidence=confidence,
+                chars=len(text),
+            )
+            return True
+        if self._is_echo(text) and not is_direct_question(text):
+            log.info(
+                "ai.orchestrator.STT_ECHO_DROPPED",
+                call_id=self._call_id,
+                chars=len(text),
+            )
+            return True
+        return False
+
     async def _handle_user_final_transcript(
         self, tts_session: TTSSession, text: str
     ) -> None:
@@ -726,6 +831,15 @@ class ConversationOrchestrator:
                         and len(event.text.strip())
                         >= settings.BARGE_IN_PARTIAL_MIN_CHARS
                     ):
+                        # Don't let the agent's own voice (echoing back over
+                        # the line) interrupt the agent.
+                        if self._is_echo(event.text):
+                            log.info(
+                                "ai.orchestrator.BARGE_IN_ECHO_IGNORED",
+                                call_id=self._call_id,
+                                chars=len(event.text.strip()),
+                            )
+                            continue
                         if self._barge_in_suppressed(
                             tts_session, source="partial", partial_text=event.text
                         ):
@@ -741,6 +855,10 @@ class ConversationOrchestrator:
                     self._stats.finals_seen += 1
                     text = (event.text or "").strip()
                     if not text:
+                        continue
+                    if self._should_drop_transcript(
+                        text, confidence=event.confidence
+                    ):
                         continue
                     log.info(
                         "ai.orchestrator.STT_TRANSCRIPT_RECEIVED",
@@ -871,6 +989,13 @@ class ConversationOrchestrator:
         event_ts_ms: int,
     ) -> None:
         if tts_session.is_speaking:
+            # On PSTN calls a bare VAD SpeechStarted carries no text, so we
+            # cannot distinguish a real interruption from the agent's own
+            # audio echoing back over the line. Defer the barge-in decision to
+            # the first text-bearing PARTIAL, which the echo filter CAN vet.
+            # Browser rooms (no line echo) keep the faster SpeechStarted path.
+            if self._is_phone_call:
+                return
             await self._trigger_barge_in(
                 tts_session,
                 source="speech_started",
@@ -1243,6 +1368,12 @@ class ConversationOrchestrator:
 
         await self._cleanup_speak_task(tts_session)
         self._state.last_speak_succeeded = False
+        # Remember what we're about to say so the STT side can recognise this
+        # audio if it echoes back over the line and refuse to treat it as a
+        # user turn (or as a barge-in trigger).
+        normalized = _normalize_for_echo(text)
+        if normalized:
+            self._state.recent_agent_texts.append(normalized)
         if self.state != ConversationState.AI_SPEAKING:
             await self._state_machine.transition(
                 ConversationState.AI_SPEAKING, reason=f"speak:{source}"
@@ -1424,12 +1555,16 @@ class ConversationOrchestrator:
                     )
 
         self._state.speak_task = asyncio.create_task(_runner())
-        # Phone calls: block the event loop here until audio has fully played
-        # out of the LiveKit buffer. This prevents the next queued FINAL event
-        # from reaching _cleanup_speak_task while audio is still in flight,
-        # which would cancel the utterance mid-sentence. Browser sessions return
-        # immediately so real barge-in events can interrupt normally.
-        if self._is_phone_call:
+        # Phone calls historically blocked the event loop here until audio
+        # fully played out, to stop an echoed FINAL from reaching
+        # _cleanup_speak_task and cancelling the utterance mid-sentence. We now
+        # reject the agent's own echo upstream (confidence + echo filters), so
+        # we only keep that block when barge-in is DISABLED. When barge-in is
+        # enabled the loop must stay live — otherwise a genuine interruption
+        # can never stop the agent and the flag is a no-op on phone calls.
+        # Browser sessions never block (they have client-side echo cancellation
+        # and rely on real barge-in events).
+        if self._is_phone_call and not settings.PHONE_CALL_BARGE_IN_ENABLED:
             await self._await_speak_task()
 
     async def _cleanup_speak_task(self, tts_session: TTSSession) -> None:

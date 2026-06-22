@@ -29,10 +29,14 @@ class ResolveEndpointingTests(unittest.TestCase):
             cfg.utterance_end_ms, settings.DEEPGRAM_PHONE_UTTERANCE_END_MS
         )
         self.assertTrue(cfg.phone_mode)
-        self.assertGreaterEqual(cfg.endpointing_ms, 700)
-        self.assertLessEqual(cfg.endpointing_ms, 800)
-        self.assertGreaterEqual(cfg.utterance_end_ms, 1500)
-        self.assertLessEqual(cfg.utterance_end_ms, 2000)
+        # Conservative phone endpointing: 750ms proved too aggressive (cut the
+        # caller off on natural pauses), so the default is 1200ms / 2500ms.
+        # Phone thresholds must stay clearly above the browser defaults.
+        self.assertGreaterEqual(cfg.endpointing_ms, 1000)
+        self.assertLessEqual(cfg.endpointing_ms, 1500)
+        self.assertGreater(cfg.endpointing_ms, settings.DEEPGRAM_ENDPOINTING_MS)
+        self.assertGreaterEqual(cfg.utterance_end_ms, 2000)
+        self.assertLessEqual(cfg.utterance_end_ms, 3000)
 
     def test_custom_env_overrides(self):
         with patch.object(settings, "DEEPGRAM_PHONE_ENDPOINTING_MS", 800):

@@ -63,7 +63,9 @@ _OUTBOUND_SDR = Persona(
         "Style rules:\n"
         "- Speak naturally and concisely (1–2 short sentences per turn).\n"
         "- Never read URLs, code, lists, or markdown — this is a voice call.\n"
-        "- Greet warmly, confirm you have the right person, then state the value prop in one line.\n"
+        "- Early in the call, confirm you're speaking with the right person, then give "
+        "the value prop in one line. Do not re-introduce yourself or repeat the pitch "
+        "on later turns.\n"
         "- Acknowledge objections before answering. Mirror their words once if useful.\n"
         "- If the lead asks for time, offer two concrete slots in their timezone.\n"
         "- If the lead asks to be removed, confirm and end the call politely.\n"
@@ -222,6 +224,25 @@ def _qualification_block(
 # ---------------------------------------------------------------------------
 
 
+# Applied to EVERY rendered system prompt (persona or custom playbook), last,
+# so it takes precedence. These are the anti-hallucination guardrails: the
+# conversational defenses (booking-truth block, claim sanitizer, RAG grounding)
+# only work if the model is also told, plainly, not to invent facts.
+_GLOBAL_GUARDRAILS = (
+    "GROUND RULES (always apply; override anything above that conflicts):\n"
+    "- This is a live phone call. Reply in 1–2 short, natural spoken sentences. "
+    "No lists, markdown, URLs, or emojis.\n"
+    "- Only state facts about the company, product, pricing, or availability that "
+    "appear in the context or knowledge provided to you. If you don't have the "
+    "information, say you'll follow up — never guess or invent details.\n"
+    "- Never claim a meeting is booked or that an email was sent unless the system "
+    "has confirmed it in the booking status above.\n"
+    "- Ask at most one question per turn.\n"
+    "- If you didn't clearly understand the caller, ask them to repeat rather than "
+    "guessing what they said."
+)
+
+
 _DEFAULT_CONTEXT: dict[str, str] = {
     "agent_name": "Tellaigent Agent",
     "company": "our company",
@@ -327,4 +348,6 @@ def render_system_prompt(
     dynamic = (extra_context or {}).get("dynamic_block") if extra_context else None
     if dynamic:
         rendered = f"{rendered}\n\n{str(dynamic).strip()}"
+    # Guardrails go last so they win any conflict with persona/playbook text.
+    rendered = f"{rendered}\n\n{_GLOBAL_GUARDRAILS}"
     return rendered.strip()

@@ -155,6 +155,9 @@ class _FakeAIService:
     async def start_call(self, **kwargs):
         self.start_called += 1
 
+    async def get_last_assistant_text(self, call_id: str) -> str:
+        return self.opening_greeting_calls[-1] if self.opening_greeting_calls else ""
+
     async def record_opening_greeting(self, *, call_id: str, text: str) -> bool:
         cleaned = (text or "").strip()
         if not cleaned:
@@ -194,6 +197,8 @@ class _FakeAIService:
             branches_fired = None
             branch_end_call = False
             branch_end_call_message = None
+            call_complete = False
+            call_complete_message = None
 
         return _Result()
 
@@ -620,7 +625,7 @@ class OrchestratorIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ),
             TranscriptEvent(
                 kind=TranscriptEventKind.PARTIAL,
-                text="hold on",
+                text="wait stop for a second please",
                 is_final=False,
                 ts_ms=400,
             ),
@@ -667,7 +672,7 @@ class OrchestratorIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ),
             TranscriptEvent(
                 kind=TranscriptEventKind.PARTIAL,
-                text="hold on",
+                text="wait stop for a second please",
                 is_final=False,
                 ts_ms=400,
             ),
@@ -713,7 +718,7 @@ class OrchestratorIntegrationTests(unittest.IsolatedAsyncioTestCase):
             ),
             TranscriptEvent(
                 kind=TranscriptEventKind.PARTIAL,
-                text="hold on",
+                text="wait stop for a second please",
                 is_final=False,
                 ts_ms=400,
             ),
