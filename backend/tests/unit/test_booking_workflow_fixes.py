@@ -9,14 +9,25 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from modules.ai.booking_handler import BookingHandler, BookingTurnResult
+from modules.ai.booking_handler import (
+    BookingHandler,
+    BookingTurnResult,
+    _is_deferral,
+    _wants_options,
+)
 from modules.ai.booking_intents import (
     SlotPreference,
     _regex_booking_intent,
     _strip_json_fences,
     detect_booking_intent,
 )
-from modules.ai.booking_state import PHASE_ASKING_TIME, PHASE_BOOKED, BookingState
+from modules.ai.booking_state import (
+    PHASE_ASKING_TIME,
+    PHASE_BOOKED,
+    PHASE_FAILED,
+    PHASE_SUGGESTING,
+    BookingState,
+)
 from modules.ai.conversation_flow import (
     claims_booking_success,
     sanitize_hallucinated_claims,
@@ -356,3 +367,88 @@ async def test_booking_calendar_success_email_failure_message():
         confirmation, calendar_booked=False, email_sent=False
     )
     assert blocked != confirmation
+
+
+# ---------------------------------------------------------------------------
+# Loop-breaker + deferral handling (regression for call-a93db1f7)
+#
+# That call deadlocked: the prospect said "you can pick the earliest" and asked
+# "what day and time are available?", and the handler replied "I didn't quite
+# catch that. What day and time would you like to meet?" verbatim 5 times.
+# ---------------------------------------------------------------------------
+
+
+def test_booking_detectors_classify_transcript_phrases():
+    # Availability / repeat requests — must surface real slots, not re-ask.
+    assert _wants_options("Can you tell me what day and time are available?")
+    assert _wants_options("Can you repeat?")
+    assert _wants_options("Okay. Can you repeat it again? What are you saying?")
+    # Deferrals — must let us pick a concrete slot.
+    assert _is_deferral("You can pick the most earliest time.")
+    assert _is_deferral("Anytime works for me.")
+    assert _is_deferral("Any date. Earliest is fine.")
+    # A real time choice must NOT be misread as either.
+    assert not _wants_options("Tuesday at 3pm works")
+    assert not _is_deferral("Tuesday at 3pm works")
+
+
+@pytest.mark.asyncio
+async def test_asking_time_escalates_instead_of_looping():
+    """Repeated unparseable replies hand off to a human — never loop forever."""
+    state = _make_state(phase=PHASE_ASKING_TIME)
+    handler, cal, _mem = _make_handler(state)
+    cal.get_free_slots = AsyncMock(return_value=[])  # no openings to offer
+    last = None
+    with patch(
+        "modules.ai.booking_handler.extract_slot_preference",
+        AsyncMock(return_value=SlotPreference(type="unclear", raw="huh")),
+    ):
+        for _ in range(4):
+            last = await handler._handle_asking_time(state, user_text="uh, what?")
+    assert state.phase == PHASE_FAILED
+    assert "follow up" in (last.speak_override or "").lower()
+
+
+@pytest.mark.asyncio
+async def test_asking_time_offers_slots_when_asked_what_is_available():
+    """'What times are available?' surfaces real openings, not 'I didn't catch that'."""
+    state = _make_state(phase=PHASE_ASKING_TIME)
+    handler, cal, _mem = _make_handler(state)
+    cal.get_free_slots = AsyncMock(return_value=[])
+    with patch(
+        "modules.ai.booking_handler.extract_slot_preference",
+        AsyncMock(return_value=SlotPreference(type="unclear", raw="")),
+    ):
+        result = await handler._handle_asking_time(
+            state, user_text="Can you tell me what day and time are available?"
+        )
+    cal.get_free_slots.assert_awaited()  # we tried to fetch real availability
+    assert result.consumed
+
+
+@pytest.mark.asyncio
+async def test_suggesting_deferral_books_earliest_slot():
+    """'You can pick the earliest' books the first offered slot instead of resetting."""
+    future = datetime(2030, 1, 1, 17, 0, tzinfo=timezone.utc).isoformat()
+    later = datetime(2030, 1, 1, 17, 30, tzinfo=timezone.utc).isoformat()
+    state = _make_state(
+        phase=PHASE_SUGGESTING,
+        suggested_slots=[
+            {"start": future, "end": later, "start_display": "5:00 PM, Jan 1"},
+            {"start": later, "end": later, "start_display": "5:30 PM, Jan 1"},
+        ],
+    )
+    handler, cal, _mem = _make_handler(state)
+    cal.is_slot_available = AsyncMock(return_value=True)
+    captured = {}
+
+    async def _fake_book(st, start):
+        captured["start"] = start
+        return BookingTurnResult(meeting_booked=True, consumed=True)
+
+    handler._do_book = _fake_book  # type: ignore[assignment]
+    result = await handler._handle_suggesting(
+        state, user_text="You can pick the most earliest time."
+    )
+    assert result.meeting_booked
+    assert captured["start"].isoformat() == future

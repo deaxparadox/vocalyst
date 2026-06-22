@@ -400,8 +400,8 @@ def booking_truth_block(
         )
 
     lines.append(
-        "- When offering times, offer options and ask which works — never "
-        "pick a slot for the prospect unless they named it explicitly."
+        "- Do NOT state specific dates or times yourself — the scheduling system "
+        "surfaces real availability. Offer to find a time and let it propose slots."
     )
     return "\n".join(lines)
 

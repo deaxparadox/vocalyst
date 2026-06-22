@@ -79,6 +79,10 @@ class BookingState:
 
     # Tracks failed email collection attempts before giving up
     email_attempts: int = 0
+    # Tracks consecutive unparseable replies while asking for a time, so we can
+    # proactively offer real slots / escalate instead of looping the same
+    # "I didn't quite catch that" prompt forever.
+    asking_time_attempts: int = 0
 
     # Result of successful booking
     booked_event_id: Optional[str] = None

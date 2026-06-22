@@ -109,6 +109,43 @@ def _is_confirmation(text: str) -> bool:
     return any(w in t for w in _CONFIRM_WORDS)
 
 
+# The prospect is asking us to surface availability / repeat the options,
+# rather than naming a time. In a booking phase this must trigger offering real
+# slots — not another "what time works for you?", which deadlocks the call.
+_WANTS_OPTIONS_PATTERNS = (
+    r"\bwhat('?s| is| are)\b.*\b(available|option|time|times|day|days|slot|slots|free|open)\b",
+    r"\b(what|which)\b.*\b(works?|available|open|free)\b",
+    r"\bwhat do you have\b",
+    r"\b(options|availability)\b",
+    r"\bwhen (are|can|do|is|could)\b",
+    r"\b(repeat|come again|say (that|it) again|what did you say|what are you saying)\b",
+    r"\bdidn'?t (hear|catch|get)\b",
+    r"\bcan'?t hear\b",
+)
+
+# The prospect is deferring the choice to us ("you pick", "earliest", "anytime").
+_DEFERRAL_PATTERNS = (
+    r"\byou\b.*\b(pick|choose|decide|select)\b",
+    r"\b(whatever|whenever|whichever)\b",
+    r"\bany ?time\b",
+    r"\b(earliest|soonest|first (one|slot|option|available)?)\b",
+    r"\bup to you\b",
+    r"\byour call\b",
+    r"\b(doesn'?t|does not) matter\b",
+    r"\b(don'?t|do not) mind\b",
+)
+
+
+def _wants_options(text: str) -> bool:
+    lower = (text or "").lower().strip()
+    return any(re.search(p, lower) for p in _WANTS_OPTIONS_PATTERNS)
+
+
+def _is_deferral(text: str) -> bool:
+    lower = (text or "").lower().strip()
+    return any(re.search(p, lower) for p in _DEFERRAL_PATTERNS)
+
+
 def _user_named_slot(user_text: str, state: BookingState) -> bool:
     """Return True when the user picked a specific slot from the offered list."""
 
@@ -621,14 +658,53 @@ class BookingHandler:
     async def _handle_asking_time(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
         result = await self._process_user_slot(state, user_text=user_text)
         if result is not None:
+            state.asking_time_attempts = 0
             return result
+
+        # Unparseable reply. Never repeat the same question indefinitely.
+        state.asking_time_attempts += 1
+        log.info(
+            "booking.ASKING_TIME_UNCLEAR",
+            call_id=state.call_id,
+            attempt=state.asking_time_attempts,
+            user_text=user_text,
+        )
+
+        # Too many turns without a usable time — hand off rather than loop.
+        if state.asking_time_attempts >= 4:
+            state.phase = PHASE_FAILED
+            log.warning(
+                "booking.ASKING_TIME_EXHAUSTED",
+                call_id=state.call_id,
+                attempts=state.asking_time_attempts,
+            )
+            return BookingTurnResult(
+                speak_override=(
+                    "No problem — I'll have someone from our team follow up to "
+                    "lock in a time that works for you. Thanks for your patience!"
+                ),
+                consumed=True,
+            )
+
+        # The prospect is asking what's available (or we've already re-asked
+        # once): surface real openings instead of demanding a time back.
+        if _wants_options(user_text) or state.asking_time_attempts >= 2:
+            log.info(
+                "booking.ASKING_TIME_OFFER_SLOTS",
+                call_id=state.call_id,
+                reason="wants_options" if _wants_options(user_text) else "retry",
+            )
+            return await self._pick_and_confirm(state)
+
         return BookingTurnResult(
             speak_override="I didn't quite catch that. What day and time would you like to meet?",
             consumed=True,
         )
 
     async def _handle_confirming(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
-        if _is_confirmation(user_text):
+        # "yes" / "sounds good" — or deferring to us ("you pick", "whatever
+        # works") — both confirm the single slot we offered.
+        if _is_confirmation(user_text) or _is_deferral(user_text):
             if not state.parsed_dt:
                 # Edge case: no stored slot; re-ask
                 state.phase = PHASE_ASKING_TIME
@@ -663,6 +739,32 @@ class BookingHandler:
 
     async def _handle_suggesting(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
         """Lead is choosing from the suggested alternatives."""
+        # Prospect deferred the choice to us ("you pick", "earliest", "anytime")
+        # → take the earliest offered slot instead of discarding the options.
+        if state.suggested_slots and _is_deferral(user_text):
+            first = state.suggested_slots[0]
+            start = _parse_dt(str(first.get("start") or ""))
+            if start is not None and not _is_past_slot(start):
+                state.parsed_dt = first.get("start")
+                log.info(
+                    "booking.SUGGESTING_DEFERRAL_PICK_EARLIEST",
+                    call_id=state.call_id,
+                    slot=first.get("start"),
+                )
+                return await self._check_and_book_or_suggest(state, start)
+
+        # Prospect asked to hear the options again → re-offer the same slots
+        # rather than resetting the flow.
+        if state.suggested_slots and _wants_options(user_text):
+            slot_list = _format_slot_list(
+                [FreeSlot(**s) for s in state.suggested_slots]
+            )
+            log.info("booking.SUGGESTING_REOFFER", call_id=state.call_id)
+            return BookingTurnResult(
+                speak_override=f"Sure — I have {slot_list}. Which works better for you?",
+                consumed=True,
+            )
+
         if len(state.suggested_slots) > 1 and _is_confirmation(user_text):
             if not _user_named_slot(user_text, state):
                 slot_list = _format_slot_list(

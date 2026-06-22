@@ -408,3 +408,49 @@ sufficient for the pilot, but a bare VAD `SpeechStarted` on a real call still
 cannot be echo-vetted without AEC — which is why phone barge-in is currently
 driven by text-bearing partials. AEC was not in the MVP plan's budget; flag it
 for Phase 2.
+
+---
+
+# Appendix D — BookingHandler defect (from real call `call-a93db1f7`)
+
+A real call transcript surfaced a **separate** defect in the booking flow —
+unrelated to the echo/barge-in work above. The call qualified cleanly (turns
+1–11, real GPT) then **deadlocked** once the `BookingHandler` took over (all
+later turns have `latency_ms:0, tokens:0` = no GPT, pure handler).
+
+## D.1 — Root causes
+
+1. **GPT invented slot times.** GPT offered *"tomorrow at 10 AM or 2 PM"*;
+   the real calendar had *"5:00 / 5:30 PM today."* GPT has no calendar access —
+   the personas literally told it to *"offer two concrete slots."*
+2. **Contradictory handoff.** GPT said *"Let's go with 10 AM tomorrow, I'll
+   send the invite"* (sounds booked), then the handler restarted with *"What
+   date and time works best?"*
+3. **`SUGGESTING` dropped a directive.** *"You can pick the earliest"* was
+   discarded (handler only acted on `type=="specific"`) and reset the flow.
+4. **Infinite loop / deadlock.** `_handle_asking_time` had no attempt counter
+   and no escalation: it replied *"I didn't quite catch that. What day and time
+   would you like to meet?"* **verbatim 5×**, even when the prospect asked
+   *"Can you tell me what day and time are available?"* (a request **for**
+   options).
+
+## D.2 — Fixes applied
+
+| Fix | Change | Location |
+|-----|--------|----------|
+| A | Loop-breaker in `ASKING_TIME`: attempt counter → after retries, **offer real slots**; after 4 unparseable turns, escalate to `PHASE_FAILED` ("our team will follow up"). | `booking_handler.py` `_handle_asking_time`, `booking_state.py` (`asking_time_attempts`) |
+| B | `SUGGESTING` honors deferral: *"you pick / earliest / anytime"* books the earliest offered slot. `_handle_confirming` treats deferral as confirmation. | `booking_handler.py` |
+| C | GPT no longer states specific times. Personas reworded; a global guardrail forbids stating dates/times; the booking-truth block aligned. Real slots come only from the scheduling system. | `prompts.py`, `conversation_flow.py` |
+| D | Availability questions (*"what's available", "can you repeat the options"*) surface real slots / re-offer, instead of "I didn't catch that". New `_wants_options()` / `_is_deferral()` detectors. | `booking_handler.py` |
+
+## D.3 — Validation
+
+- New deterministic regression tests (`test_booking_workflow_fixes.py`) assert
+  the detectors classify every phrase from the failing call, that
+  `ASKING_TIME` escalates instead of looping, that an availability question
+  fetches real slots, and that `SUGGESTING` deferral books the earliest slot.
+- Affected suites pass; the only remaining failures in the booking/calendar
+  test files are **pre-existing time-based test rot** (hardcoded past dates →
+  *"That time has already passed"*) and a stale `call_complete` expectation —
+  identical on the clean tree, not caused by these changes. Recommend a
+  separate cleanup pass to make those tests date-relative.
