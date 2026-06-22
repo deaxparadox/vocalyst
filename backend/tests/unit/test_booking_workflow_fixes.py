@@ -499,3 +499,69 @@ async def test_confirming_reoffers_on_availability_question():
     assert state.phase == PHASE_CONFIRMING            # did not reset the flow
     assert "opening" in (result.speak_override or "").lower()
     assert "june 25" in (result.speak_override or "").lower()
+
+
+@pytest.mark.asyncio
+async def test_date_only_via_has_time_flag_not_midnight():
+    """'Tomorrow' (UTC-midnight, 5:30 AM IST) must offer slots, not book 5:30 AM.
+
+    Regression for call-a93db1f7-65f33e14fe: has_time=False routes to offering
+    that day's real slots regardless of the timezone-shifted parsed time.
+    """
+    state = _make_state(phase=PHASE_ASKING_TIME, timezone="Asia/Kolkata")
+    handler, cal, _mem = _make_handler(state)
+    slot_start = datetime(2030, 6, 23, 4, 30, tzinfo=timezone.utc)  # 10:00 IST
+    cal.get_free_slots = AsyncMock(
+        return_value=[
+            FreeSlot(
+                start=slot_start,
+                end=slot_start + timedelta(minutes=30),
+                start_display="10:00 AM, June 23",
+                duration_minutes=30,
+            )
+        ]
+    )
+    with patch(
+        "modules.ai.booking_handler.extract_slot_preference",
+        AsyncMock(
+            return_value=SlotPreference(
+                type="specific",
+                parsed_dt="2030-06-23T00:00:00+00:00",  # 5:30 AM IST — the bug
+                raw="tomorrow",
+                has_time=False,
+            )
+        ),
+    ):
+        result = await handler._handle_asking_time(state, user_text="tomorrow")
+    cal.book_meeting.assert_not_called()       # never booked 5:30 AM
+    assert not result.meeting_booked
+    cal.get_free_slots.assert_awaited()         # offered that day's real slots
+    assert "opening" in (result.speak_override or "").lower()
+
+
+@pytest.mark.asyncio
+async def test_pick_and_confirm_looks_ahead_when_today_empty():
+    """When today has no openings, offer the next available day — don't repeat
+    'no openings today' (regression for the repeated-line behaviour)."""
+    state = _make_state(phase=PHASE_ASKING_TIME)
+    handler, cal, _mem = _make_handler(state)
+    tomorrow_start = datetime(2030, 6, 24, 10, 0, tzinfo=timezone.utc)
+    # First call (today) → empty; look-ahead (tomorrow) → one slot.
+    cal.get_free_slots = AsyncMock(
+        side_effect=[
+            [],
+            [
+                FreeSlot(
+                    start=tomorrow_start,
+                    end=tomorrow_start + timedelta(minutes=30),
+                    start_display="10:00 AM, June 24",
+                    duration_minutes=30,
+                )
+            ],
+        ]
+    )
+    result = await handler._pick_and_confirm(state)
+    assert cal.get_free_slots.await_count >= 2   # looked ahead past the empty day
+    assert "opening" in (result.speak_override or "").lower()
+    assert "june 24" in (result.speak_override or "").lower()
+    assert state.phase == PHASE_CONFIRMING

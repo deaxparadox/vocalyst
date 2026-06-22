@@ -33,6 +33,10 @@ class SlotPreference:
     parsed_dt: Optional[str] = None  # ISO8601 UTC or None
     raw: str = ""
     confidence: float = 0.0
+    # True only when the user actually stated a clock time ("3pm", "half past
+    # nine"). When they name a day only ("the 25th", "tomorrow") this is False
+    # so the handler offers that day's real slots instead of booking midnight.
+    has_time: bool = False
 
 
 # ---------------------------------------------------------------------------
@@ -164,10 +168,14 @@ async def extract_slot_preference(
         '- If the user says "any time", "you pick", "whenever", "flexible", set type="flexible".\n'
         '- If you cannot parse a time at all, set type="unclear".\n'
         "- NEVER assume UTC when the user gives a local time — always apply the "
-        f"correct offset for {timezone_name}.\n\n"
+        f"correct offset for {timezone_name}.\n"
+        '- Set "has_time" to true ONLY if the user stated a clock time (e.g. "3pm", '
+        '"half past nine", "noon"). If they named only a day or date with no time '
+        '("the 25th", "tomorrow", "next Tuesday"), set "has_time" to false.\n\n'
         "Respond ONLY with valid JSON:\n"
         '{"type": "specific" | "flexible" | "unclear", '
         '"parsed_dt": "ISO8601 datetime in UTC, e.g. 2026-06-13T09:30:00+00:00, or null", '
+        '"has_time": true | false, '
         '"raw": "verbatim time the user said", '
         '"confidence": 0.0-1.0}'
     )
@@ -184,6 +192,7 @@ async def extract_slot_preference(
             parsed_dt=data.get("parsed_dt"),
             raw=data.get("raw", user_text),
             confidence=float(data.get("confidence", 0.5)),
+            has_time=bool(data.get("has_time", False)),
         )
     except Exception as exc:
         log.warning("booking_intents.extract_failed", error=str(exc))

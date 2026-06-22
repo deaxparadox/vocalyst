@@ -585,3 +585,54 @@ present, once).
    adaptive interruption, matured NC).
 3. **Date-relative test cleanup** for the pre-existing booking/calendar test rot
    (§D.3) so the suite is green and trustworthy.
+
+> Note: the LiveKit Cloud noise-cancellation spike (Appendix G) and the native
+> turn-detection work live on separate branches, not on the fix branch.
+
+---
+
+# Appendix H — Third call (`call-a93db1f7-65f33e14fe`): repetition + 5:30 AM
+
+The user asked whether the repetition was caused by the agent generating audio
+multiple times for lack of native TTS cancellation. **Verdict: half right.**
+
+- **Right:** we have no LiveKit-*native* turn detection/interruption — we
+  hand-roll it, and on phone with barge-in off, `_safe_speak` blocks until the
+  line finishes, so the agent can't be interrupted. That's the native-
+  interruption gap (the `livekit` 1.x upgrade fixes it; its own branch).
+- **Not the cause here:** the repeated *"I don't see any openings today"* was
+  **not** overlapping/duplicated audio. Evidence: two separate turns 6s apart,
+  each `latency_ms: 0` (BookingHandler, no LLM), one audio each
+  (`_cleanup_speak_task` serializes; phone-block prevents overlap). It was a
+  **booking-logic** loop.
+
+## H.1 — Bugs fixed (booking logic)
+
+1. **Repeated "no openings today".** The call was after 6 PM IST (work window
+   closed), so today had no slots — and the handler **kept re-checking today**
+   on every vague reply. Fix: `_pick_and_confirm` now **looks ahead** (up to
+   `CALENDAR_SLOTS_LOOKAHEAD_DAYS`) to the next day with availability and offers
+   those; only if the whole window is empty does it ask for a day.
+2. **"Tomorrow" booked 5:30 AM (June 23).** A date with no time was parsed as
+   **00:00 UTC = 5:30 AM IST**, which the round-3 local-midnight check missed.
+   Fix: the slot extractor now returns **`has_time`** — true only when the
+   prospect stated a clock time. A bare day (`has_time=False`) offers that day's
+   real slots instead of booking. `_capture_slot_hint` only stashes a slot when
+   `has_time`, so a bare date can't auto-book later.
+
+## H.2 — A false start, caught by tests
+
+I first added a UTC-midnight backstop to `_is_date_only` — which **regressed
+PST**: a legitimate **4 PM PST** slot *is* UTC-midnight and got misread as a
+bare date (`test_pst_late_afternoon_uses_pst_date_not_utc_date`). Reverted to
+**local-midnight only**; `has_time` is the correct primary signal and needs no
+UTC heuristic. Lesson: timezone "midnight" heuristics are ambiguous — the
+explicit `has_time` flag is the right mechanism.
+
+## H.3 — Validation
+
+- New regressions: date-only via `has_time=False` (UTC-midnight in IST) offers
+  slots and never books 5:30 AM; `_pick_and_confirm` looks ahead when today is
+  empty and offers the next day.
+- Full suite back to the **16 pre-existing date-rot failures** — zero net new
+  failures; barge-in/interruption/orchestrator suites all pass.

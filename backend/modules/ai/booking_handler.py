@@ -42,10 +42,11 @@ import json
 import re
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from common.logging import get_logger
+from config.settings import settings
 from database.session import SessionLocal
 from modules.ai.booking_intents import detect_booking_intent, extract_slot_preference
 from modules.ai.conversation_flow import (
@@ -242,12 +243,14 @@ def _tz_or_utc(tz_name: str):
 
 
 def _is_date_only(start: datetime, tz_name: str) -> bool:
-    """True when the parsed time is midnight in the lead's timezone.
+    """Backstop for "day named, no time" → *local* midnight.
 
-    The slot extractor returns 00:00 when the prospect names a day but no
-    time ("the 25th", "next Tuesday"). Booking that literally schedules a
-    midnight meeting — instead we treat it as a date and offer that day's
-    real openings.
+    The primary signal is ``SlotPreference.has_time`` from the extractor
+    (handled in ``_process_user_slot``); this is only defense-in-depth at the
+    booking choke point for callers that don't carry that flag. We check the
+    lead's LOCAL midnight only — NOT UTC midnight, since for UTC-behind zones
+    (e.g. PST) a legitimate afternoon slot (4 PM PST) is UTC midnight and must
+    not be misread as a bare date.
     """
 
     local = start.astimezone(_tz_or_utc(tz_name))
@@ -591,7 +594,10 @@ class BookingHandler:
             timezone_name=state.timezone,
             openai_client=self._openai,
         )
-        if pref.type == "specific" and pref.parsed_dt:
+        # Only stash a hint when the user gave a real clock time — a bare date
+        # (has_time=False) must not be re-used to auto-book later (e.g. after
+        # email collection), which would schedule an arbitrary midnight slot.
+        if pref.type == "specific" and pref.parsed_dt and pref.has_time:
             state.parsed_dt = pref.parsed_dt
             state.preferred_raw = pref.raw
             log.info(
@@ -674,6 +680,19 @@ class BookingHandler:
                     ),
                     consumed=True,
                 )
+            # Day named with no clock time ("the 25th", "tomorrow") → offer that
+            # day's real openings instead of booking an arbitrary time. has_time
+            # is the primary signal; _is_date_only is a midnight backstop.
+            if not pref.has_time or _is_date_only(start, state.timezone):
+                local_date = start.astimezone(_tz_or_utc(state.timezone)).date()
+                log.info(
+                    "booking.DATE_ONLY_OFFER_SLOTS",
+                    call_id=state.call_id,
+                    reason="no_time_specified" if not pref.has_time else "midnight",
+                    parsed_dt=pref.parsed_dt,
+                    target_date=str(local_date),
+                )
+                return await self._pick_and_confirm(state, target_date=local_date)
             return await self._check_and_book_or_suggest(state, start)
 
         log.info(
@@ -931,17 +950,47 @@ class BookingHandler:
             )
             slots = []
 
+        # Target day is empty → look ahead for the next day that has openings,
+        # instead of repeating "no openings today" every time the prospect asks.
+        if not slots:
+            lookahead_days = max(0, settings.CALENDAR_SLOTS_LOOKAHEAD_DAYS)
+            probe = target_date
+            for _ in range(lookahead_days):
+                probe = probe + timedelta(days=1)
+                try:
+                    ahead = await self._cal.get_free_slots(
+                        org_id=uuid.UUID(state.org_id),
+                        target_date=probe,
+                        duration_minutes=state.duration_minutes,
+                        timezone=state.timezone,
+                        count=2,
+                    )
+                except Exception as exc:  # noqa: BLE001 — look-ahead is best-effort
+                    log.warning(
+                        "booking.LOOKAHEAD_FAILED",
+                        call_id=state.call_id,
+                        probe=str(probe),
+                        error=str(exc),
+                    )
+                    break
+                if ahead:
+                    log.info(
+                        "booking.LOOKAHEAD_FOUND_SLOTS",
+                        call_id=state.call_id,
+                        requested=str(target_date),
+                        found_on=str(probe),
+                        count=len(ahead),
+                    )
+                    slots = ahead
+                    target_date = probe
+                    break
+
         if not slots:
             state.phase = PHASE_ASKING_TIME
-            when = (
-                "today"
-                if target_date == date.fromisoformat(today_in_tz)
-                else f"on {target_date.strftime('%B')} {target_date.day}"
-            )
             return BookingTurnResult(
                 speak_override=(
-                    f"I don't see any openings {when}. "
-                    "What other day works for you and I'll check availability?"
+                    "I couldn't find any openings in the next several days. "
+                    "What day works best for you and I'll check?"
                 ),
                 consumed=True,
             )
