@@ -454,3 +454,52 @@ later turns have `latency_ms:0, tokens:0` = no GPT, pure handler).
   *"That time has already passed"*) and a stale `call_complete` expectation —
   identical on the clean tree, not caused by these changes. Recommend a
   separate cleanup pass to make those tests date-relative.
+
+---
+
+# Appendix E — Second call (`call-a93db1f7-754f43`): follow-up booking fixes
+
+A call recorded *after* the Appendix D fixes deployed confirmed the loop and
+slot-hallucination were gone (GPT said *"I'll find a time and get back to you"*
+— no invented slots; the loop-breaker offered a real slot after one retry). It
+surfaced three remaining booking bugs, now fixed.
+
+## E.1 — Bugs found
+
+1. **🔴 Midnight auto-book.** *"Twenty fifth"* (date, no time) → booked
+   *"12:00 AM, June 25"* and claimed the invite was sent. A date with no
+   time-of-day was parsed as midnight and booked.
+2. **🔴 `CONFIRMING` ignored availability questions.** While confirming a slot,
+   *"What date and time are available?"* reset the flow instead of re-offering.
+   (Gap in the Appendix D fix — `_wants_options` was wired into `ASKING_TIME`
+   and `SUGGESTING` but not `CONFIRMING`.)
+3. **🟠 Imminent slot offered then rejected.** Offered *"5:30 PM"*, prospect
+   said yes, agent replied *"That time has already passed"* — slot generation
+   rounded up to the next 30-min mark after *now* with **no lead-time buffer**,
+   so an end-of-day slot lapsed mid-conversation (amplified by timezone).
+
+## E.2 — Fixes applied
+
+| # | Fix | Location |
+|---|-----|----------|
+| 1 | Date-only input (parsed as midnight) now offers that day's **real slots** instead of booking. Guard added at the single booking choke point `_check_and_book_or_suggest`, so every path is covered; `_pick_and_confirm` now takes a `target_date`. | `booking_handler.py` |
+| 2 | `_handle_confirming` handles `_wants_options` (re-states the offered slot) and `_is_deferral` (confirms it). | `booking_handler.py` |
+| 3 | New `CALENDAR_MIN_LEAD_MINUTES` (default 30) — slots starting within the buffer are not offered. | `config/settings.py`, `calendar/service.py` |
+
+## E.3 — Validation
+
+- New regressions (`test_booking_workflow_fixes.py`): date-only offers slots and
+  never books midnight; `CONFIRMING` re-offers on an availability question.
+- `test_late_afternoon_returns_one_slot` updated — it asserted a slot offered
+  **1 minute** away (the exact bug #3); now respects the lead buffer.
+- Zero net new failures vs. the committed baseline; the 14 remaining
+  booking/calendar failures are the pre-existing date-rot set (§D.3).
+
+## E.4 — Still to verify on a live call
+
+- The agent now offers concrete slots for a named date and applies a 30-min
+  lead buffer — confirm timezone resolution is correct for the pilot's leads
+  (the "5:30 PM" edge was timezone-amplified).
+- Confirm a calendar invite **email** is actually sent for leads with no
+  `lead_email` in metadata (the call claimed an invite was sent; metadata had
+  `lead_id: null`).

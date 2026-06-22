@@ -407,6 +407,11 @@ class Settings(BaseSettings):
     CALENDAR_SLOTS_LOOKAHEAD_DAYS: int = 7
     # Redis TTL for cached free-slot responses (seconds).
     CALENDAR_SLOTS_CACHE_TTL_SECONDS: int = 300
+    # Don't offer a slot starting sooner than this many minutes from now. Without
+    # a buffer the system can offer an end-of-day slot that has already passed by
+    # the time the prospect confirms a few seconds later ("that time has already
+    # passed"). Also gives the prospect realistic lead time to join.
+    CALENDAR_MIN_LEAD_MINUTES: int = 30
 
     @property
     def internal_service_token(self) -> str:

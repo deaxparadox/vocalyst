@@ -311,9 +311,14 @@ class TestFetchFreeSlotsSyncLogic:
         assert slots == []
 
     def test_late_afternoon_returns_one_slot(self):
-        """At 17:29 UTC there is exactly one valid 30-min slot (17:30–18:00)."""
+        """With the 30-min lead buffer, 16:59 UTC leaves exactly one slot (17:30–18:00).
+
+        A slot must not be offered within CALENDAR_MIN_LEAD_MINUTES of now —
+        otherwise an end-of-day slot lapses before the prospect can confirm it
+        (the "that time has already passed" bug seen in call-a93db1f7).
+        """
         target = date(2026, 6, 20)
-        now = datetime(2026, 6, 20, 17, 29, tzinfo=timezone.utc)
+        now = datetime(2026, 6, 20, 16, 59, tzinfo=timezone.utc)
         slots = self._run(busy_periods=[], target_date=target, count=3, now_override=now)
         assert len(slots) == 1
         assert slots[0].start == datetime(2026, 6, 20, 17, 30, tzinfo=timezone.utc)

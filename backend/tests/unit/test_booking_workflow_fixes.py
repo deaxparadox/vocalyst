@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -24,6 +24,7 @@ from modules.ai.booking_intents import (
 from modules.ai.booking_state import (
     PHASE_ASKING_TIME,
     PHASE_BOOKED,
+    PHASE_CONFIRMING,
     PHASE_FAILED,
     PHASE_SUGGESTING,
     BookingState,
@@ -32,7 +33,7 @@ from modules.ai.conversation_flow import (
     claims_booking_success,
     sanitize_hallucinated_claims,
 )
-from modules.calendar.schema import BookedEvent
+from modules.calendar.schema import BookedEvent, FreeSlot
 
 ORG_ID = uuid.uuid4()
 CALL_ID = "replay-call-001"
@@ -452,3 +453,49 @@ async def test_suggesting_deferral_books_earliest_slot():
     )
     assert result.meeting_booked
     assert captured["start"].isoformat() == future
+
+
+@pytest.mark.asyncio
+async def test_date_only_offers_slots_not_midnight_booking():
+    """'The 25th' (date, no time) must offer that day's slots, never book midnight."""
+    state = _make_state(phase=PHASE_ASKING_TIME)
+    handler, cal, _mem = _make_handler(state)
+    slot_start = datetime(2030, 6, 25, 10, 0, tzinfo=timezone.utc)
+    cal.get_free_slots = AsyncMock(
+        return_value=[
+            FreeSlot(
+                start=slot_start,
+                end=slot_start + timedelta(minutes=30),
+                start_display="10:00 AM, June 25",
+                duration_minutes=30,
+            )
+        ]
+    )
+    with patch(
+        "modules.ai.booking_handler.extract_slot_preference",
+        AsyncMock(
+            return_value=SlotPreference(
+                type="specific", parsed_dt="2030-06-25T00:00:00+00:00", raw="the 25th"
+            )
+        ),
+    ):
+        result = await handler._handle_asking_time(state, user_text="the 25th")
+    cal.book_meeting.assert_not_called()       # never auto-booked midnight
+    assert not result.meeting_booked
+    cal.get_free_slots.assert_awaited()         # offered that day's real openings
+    assert "opening" in (result.speak_override or "").lower()
+
+
+@pytest.mark.asyncio
+async def test_confirming_reoffers_on_availability_question():
+    """In CONFIRMING, 'what times are available?' re-states the slot, not a reset."""
+    future = datetime(2030, 6, 25, 10, 0, tzinfo=timezone.utc).isoformat()
+    state = _make_state(phase=PHASE_CONFIRMING, parsed_dt=future)
+    handler, cal, _mem = _make_handler(state)
+    result = await handler._handle_confirming(
+        state, user_text="What date and time are available?"
+    )
+    cal.book_meeting.assert_not_called()
+    assert state.phase == PHASE_CONFIRMING            # did not reset the flow
+    assert "opening" in (result.speak_override or "").lower()
+    assert "june 25" in (result.speak_override or "").lower()

@@ -364,13 +364,17 @@ class CalendarService:
             target_date.year, target_date.month, target_date.day, 18, 0, tzinfo=tz
         )
 
-        # Don't offer slots in the past — advance day_start to the next
-        # 30-minute boundary strictly after now.
-        now = _utcnow().astimezone(tz)
-        if day_start < now:
+        # Don't offer slots in the past or too soon — advance day_start to the
+        # next 30-minute boundary strictly after (now + lead-time buffer). The
+        # buffer prevents offering an imminent slot that lapses before the
+        # prospect can confirm it ("that time has already passed").
+        earliest = _utcnow().astimezone(tz) + timedelta(
+            minutes=max(0, settings.CALENDAR_MIN_LEAD_MINUTES)
+        )
+        if day_start < earliest:
             # Round up: (minute // 30 + 1) * 30 gives the next :00 or :30 mark.
-            mins = (now.minute // 30 + 1) * 30
-            candidate = now.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=mins)
+            mins = (earliest.minute // 30 + 1) * 30
+            candidate = earliest.replace(minute=0, second=0, microsecond=0) + timedelta(minutes=mins)
             day_start = candidate
 
         # Guard: if the past-time push consumed the entire work window, bail early

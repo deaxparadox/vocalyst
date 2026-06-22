@@ -232,6 +232,36 @@ def _is_past_slot(start: datetime) -> bool:
     return start.astimezone(timezone.utc) <= datetime.now(timezone.utc)
 
 
+def _tz_or_utc(tz_name: str):
+    try:
+        import zoneinfo
+
+        return zoneinfo.ZoneInfo(tz_name)
+    except Exception:
+        return timezone.utc
+
+
+def _is_date_only(start: datetime, tz_name: str) -> bool:
+    """True when the parsed time is midnight in the lead's timezone.
+
+    The slot extractor returns 00:00 when the prospect names a day but no
+    time ("the 25th", "next Tuesday"). Booking that literally schedules a
+    midnight meeting — instead we treat it as a date and offer that day's
+    real openings.
+    """
+
+    local = start.astimezone(_tz_or_utc(tz_name))
+    return local.hour == 0 and local.minute == 0
+
+
+def _format_slot_display(start: datetime, tz_name: str) -> str:
+    """Voice-friendly '5:30 PM, June 22' in the lead's timezone (portable)."""
+
+    local = start.astimezone(_tz_or_utc(tz_name))
+    hour12 = local.strftime("%I").lstrip("0") or "12"
+    return f"{hour12}:{local.strftime('%M %p')}, {local.strftime('%B')} {local.day}"
+
+
 def _today_in_timezone(tz_name: str, *, _now: Optional[datetime] = None) -> str:
     """Return today's date string (YYYY-MM-DD) in the lead's local timezone.
 
@@ -702,6 +732,21 @@ class BookingHandler:
         )
 
     async def _handle_confirming(self, state: BookingState, *, user_text: str) -> BookingTurnResult:
+        # Prospect asked what's available / to repeat — re-state the slot we
+        # offered rather than resetting the flow.
+        if _wants_options(user_text) and state.parsed_dt:
+            start = _parse_dt(state.parsed_dt)
+            if start is not None and not _is_past_slot(start):
+                log.info("booking.CONFIRMING_REOFFER", call_id=state.call_id)
+                return BookingTurnResult(
+                    speak_override=(
+                        f"I have an opening at "
+                        f"{_format_slot_display(start, state.timezone)}. "
+                        "Does that work for you?"
+                    ),
+                    consumed=True,
+                )
+
         # "yes" / "sounds good" — or deferring to us ("you pick", "whatever
         # works") — both confirm the single slot we offered.
         if _is_confirmation(user_text) or _is_deferral(user_text):
@@ -819,11 +864,14 @@ class BookingHandler:
     # Booking helpers
     # ------------------------------------------------------------------
 
-    async def _pick_and_confirm(self, state: BookingState) -> BookingTurnResult:
-        """Find earliest free slot and confirm verbally before booking."""
+    async def _pick_and_confirm(
+        self, state: BookingState, *, target_date: Optional[date] = None
+    ) -> BookingTurnResult:
+        """Find free slots on ``target_date`` (default: today) and offer them."""
         today_utc = datetime.now(timezone.utc).date()
         today_in_tz = _today_in_timezone(state.timezone)
-        target_date = date.fromisoformat(today_in_tz)
+        if target_date is None:
+            target_date = date.fromisoformat(today_in_tz)
         log.info(
             "booking.PICKING_FREE_SLOT",
             call_id=state.call_id,
@@ -885,10 +933,15 @@ class BookingHandler:
 
         if not slots:
             state.phase = PHASE_ASKING_TIME
+            when = (
+                "today"
+                if target_date == date.fromisoformat(today_in_tz)
+                else f"on {target_date.strftime('%B')} {target_date.day}"
+            )
             return BookingTurnResult(
                 speak_override=(
-                    "I don't see any openings today. "
-                    "What day works for you and I'll check availability?"
+                    f"I don't see any openings {when}. "
+                    "What other day works for you and I'll check availability?"
                 ),
                 consumed=True,
             )
@@ -931,6 +984,18 @@ class BookingHandler:
     async def _check_and_book_or_suggest(
         self, state: BookingState, start: datetime
     ) -> BookingTurnResult:
+        # Prospect named a day but no time-of-day (parsed as midnight) → offer
+        # that day's real openings instead of booking a midnight meeting.
+        if _is_date_only(start, state.timezone):
+            local_date = start.astimezone(_tz_or_utc(state.timezone)).date()
+            log.info(
+                "booking.DATE_ONLY_OFFER_SLOTS",
+                call_id=state.call_id,
+                requested=start.isoformat(),
+                target_date=str(local_date),
+            )
+            return await self._pick_and_confirm(state, target_date=local_date)
+
         log.info(
             "booking.CHECKING_AVAILABILITY",
             call_id=state.call_id,
