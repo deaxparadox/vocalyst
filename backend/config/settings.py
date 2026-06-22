@@ -118,6 +118,12 @@ class Settings(BaseSettings):
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"
     DEEPGRAM_STT_AGENT_NAME: str = "AI STT Agent"
+    # LiveKit Cloud noise/echo cancellation (BVC) on the inbound caller audio.
+    # The robust fix for PSTN echo (removes the agent's own voice echoing back).
+    # Default OFF: requires `pip install livekit-plugins-noise-cancellation`
+    # (which needs livekit>=0.21.3) and a live-call validation before enabling.
+    # When the plugin is absent the agent logs and runs without NC (no failure).
+    LIVEKIT_NOISE_CANCELLATION_ENABLED: bool = False
     # Drop FINAL transcripts below this Deepgram confidence. Filters
     # near-garbage (line noise, crosstalk, half-words) before it reaches
     # GPT and turns into a hallucinated reply. Kept low so genuine quiet or

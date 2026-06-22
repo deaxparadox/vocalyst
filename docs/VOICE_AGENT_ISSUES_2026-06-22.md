@@ -585,3 +585,53 @@ present, once).
    adaptive interruption, matured NC).
 3. **Date-relative test cleanup** for the pre-existing booking/calendar test rot
    (§D.3) so the suite is green and trustworthy.
+
+---
+
+# Appendix G — Spike: LiveKit Cloud noise/echo cancellation (branch `spike/livekit-noise-cancellation`)
+
+**Goal:** the robust PSTN-echo fix — route inbound caller audio through LiveKit
+Cloud BVC (telephony) noise/echo cancellation so the agent's own voice echoing
+back is removed *before* STT, rather than filtered as text after transcription.
+
+## G.1 — Key finding: it's coupled to a version bump
+
+- Exact API (confirmed from LiveKit docs):
+  ```python
+  from livekit.plugins import noise_cancellation
+  rtc.AudioStream(track, noise_cancellation=noise_cancellation.BVCTelephony())
+  ```
+  `BVCTelephony()` is the SIP/telephony-optimized variant — exactly our case.
+- The plugin **`livekit-plugins-noise-cancellation` is not installed**, and a
+  dependency dry-run shows it **requires `livekit>=0.21.3`** and resolves to
+  **`livekit 1.1.10`** — our pin is `0.21.0`. So Cloud NC **cannot be wired on
+  the exact current pin**; it needs at minimum a `0.21.0 → 0.21.3` patch bump,
+  realistically the planned 1.x upgrade. The wheel is also **platform-specific
+  + native** (in-process processor → some CPU per call).
+
+## G.2 — What the spike implemented (safe, gated, off by default)
+
+- `settings.LIVEKIT_NOISE_CANCELLATION_ENABLED` (default **False**).
+- `AudioTransport` gained a `noise_cancellation` flag; the inbound STT path
+  passes it. `AudioStream` is built with `noise_cancellation=BVCTelephony()`
+  **only** when the flag is on, via a **lazy import with graceful fallback** —
+  if the plugin is absent it logs a clear hint and runs without NC (no crash).
+- Verified: flag off → byte-identical to before (no plugin import); flag on +
+  plugin absent → warns and falls back to raw audio. STT/endpointing/barge-in
+  suites pass (43).
+
+## G.3 — Activation runbook (when ready to validate)
+
+1. `pip install livekit-plugins-noise-cancellation` and add it to
+   `requirements.txt` (ensure the **Linux** wheel is pulled for prod).
+2. Bump the `livekit` pin to `>=0.21.3` (ideally fold into the 1.x upgrade and
+   regression-test the transport/STT/TTS paths).
+3. Set `LIVEKIT_NOISE_CANCELLATION_ENABLED=true` and place a test PSTN call;
+   confirm echo is gone and transcription quality holds.
+4. Once validated, **relax the text-similarity echo filter** (keep the
+   confidence gate) — Cloud NC removes the echo at the audio layer, which is
+   strictly better than text matching.
+
+**Status:** integration point built and de-risked on the spike branch; final
+activation is gated behind the dependency/version step above. Not merged into
+the fix branch.

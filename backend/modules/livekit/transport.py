@@ -66,12 +66,19 @@ class AudioTransport:
         num_channels: int = DEFAULT_CHANNELS,
         publish_track_name: str = "agent-audio",
         ignore_identities: set[str] | None = None,
+        noise_cancellation: bool = False,
     ) -> None:
         self._token = token
         self._url = url or settings.LIVEKIT_URL
         self._sample_rate = sample_rate
         self._num_channels = num_channels
         self._publish_track_name = publish_track_name
+        # When True, inbound caller audio is routed through LiveKit Cloud BVC
+        # (telephony) noise/echo cancellation before STT. Resolved lazily and
+        # best-effort: if the plugin isn't installed we fall back to raw audio.
+        self._noise_cancellation = noise_cancellation
+        self._nc_option = None
+        self._nc_resolved = False
         # Remote participants whose audio we must NEVER pump into the
         # inbound queues — most importantly the agent's own TTS track.
         # Without this the STT agent transcribes the agent's own voice,
@@ -385,13 +392,43 @@ class AudioTransport:
                 # present before we started waiting on the event.
                 continue
 
+    def _resolve_noise_cancellation(self):
+        """Lazily build the BVC telephony NC option. Best-effort, cached.
+
+        Returns the noise-cancellation object to hand to ``rtc.AudioStream`` or
+        ``None`` (disabled, or the plugin isn't installed). Never raises — a
+        missing plugin must not take down the call; we just run without NC.
+        """
+
+        if self._nc_resolved:
+            return self._nc_option
+        self._nc_resolved = True
+        if not self._noise_cancellation:
+            return None
+        try:
+            # Optional dependency: livekit-plugins-noise-cancellation
+            # (pulls livekit>=0.21.3). Imported only when explicitly enabled.
+            from livekit.plugins import noise_cancellation  # type: ignore
+
+            self._nc_option = noise_cancellation.BVCTelephony()
+            log.info("livekit.transport.noise_cancellation_enabled", variant="BVCTelephony")
+        except Exception as exc:  # noqa: BLE001 — degrade gracefully
+            self._nc_option = None
+            log.warning(
+                "livekit.transport.noise_cancellation_unavailable",
+                error=str(exc),
+                hint="pip install livekit-plugins-noise-cancellation (needs livekit>=0.21.3)",
+            )
+        return self._nc_option
+
     async def _pump_remote_audio(
         self,
         track: rtc.Track,
         participant: rtc.RemoteParticipant,
     ) -> None:
         try:
-            stream = rtc.AudioStream(track)
+            nc = self._resolve_noise_cancellation()
+            stream = rtc.AudioStream(track, noise_cancellation=nc) if nc else rtc.AudioStream(track)
             async for event in stream:
                 frame = event.frame
                 wrapped = AudioFrame(

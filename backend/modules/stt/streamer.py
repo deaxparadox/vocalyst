@@ -338,6 +338,9 @@ class STTStreamer:
             sample_rate=rate,
             num_channels=channels,
             ignore_identities=ignore_identities,
+            # Inbound caller audio → optional LiveKit Cloud BVC echo/noise
+            # cancellation (off unless the flag is set and the plugin present).
+            noise_cancellation=settings.LIVEKIT_NOISE_CANCELLATION_ENABLED,
         )
         try:
             await transport.connect(auto_publish=False)
