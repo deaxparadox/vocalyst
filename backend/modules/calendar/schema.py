@@ -58,3 +58,4 @@ class BookedEvent(BaseModel):
     end_iso: str
     start_display: str
     title: str
+    organizer_email: Optional[str] = None

@@ -451,18 +451,6 @@ class BookingHandler:
         # Capture slot from the same utterance when the user names a time.
         await self._capture_slot_hint(state, user_text=user_text)
 
-        # If we don't have the lead's email, collect it before booking
-        if not state.lead_email:
-            state.phase = PHASE_ASKING_EMAIL
-            log.info("booking.ASKING_EMAIL", call_id=state.call_id)
-            return BookingTurnResult(
-                speak_override=(
-                    "I'd be happy to schedule that. "
-                    "Could you give me your email address so I can send you the calendar invite?"
-                ),
-                consumed=True,
-            )
-
         state.phase = PHASE_ASKING_TIME
         slot_result = await self._process_user_slot(state, user_text=user_text)
         if slot_result is not None:
@@ -716,21 +704,12 @@ class BookingHandler:
                 state.parsed_dt = pref.parsed_dt
                 return await self._check_and_book_or_suggest(state, start)
 
-        # If the lead mentioned a slot index ("the first one", "second one")
-        # or something we can't parse, just re-offer
-        if state.suggested_slots:
-            slot_list = _format_slot_list(
-                [FreeSlot(**s) for s in state.suggested_slots]
-            )
-            return BookingTurnResult(
-                speak_override=f"I have {slot_list} available. Which would you prefer?",
-                consumed=True,
-            )
-
-        # Fall back to asking again
+        # Prospect didn't name a slot or specific time — rather than looping on
+        # the same options, ask what day works so we can fetch fresh slots.
+        state.suggested_slots = []
         state.phase = PHASE_ASKING_TIME
         return BookingTurnResult(
-            speak_override="What time works best for you?",
+            speak_override="No problem — what day and time works better for you?",
             consumed=True,
         )
 
@@ -757,7 +736,7 @@ class BookingHandler:
                 target_date=target_date,
                 duration_minutes=state.duration_minutes,
                 timezone=state.timezone,
-                count=1,
+                count=2,
             )
             log.info(
                 "booking.FREE_SLOTS_RESULT",
@@ -812,19 +791,37 @@ class BookingHandler:
                 consumed=True,
             )
 
-        best = slots[0]
-        state.parsed_dt = best.start.isoformat()
-        state.phase = PHASE_CONFIRMING
+        if len(slots) == 1:
+            best = slots[0]
+            state.parsed_dt = best.start.isoformat()
+            state.phase = PHASE_CONFIRMING
+            log.info(
+                "booking.SLOT_OFFERED_FOR_CONFIRMATION",
+                call_id=state.call_id,
+                slot=best.start.isoformat(),
+                display=best.start_display,
+            )
+            return BookingTurnResult(
+                speak_override=(
+                    f"I have an opening at {best.start_display}. "
+                    "Does that work for you?"
+                ),
+                consumed=True,
+            )
+
+        # Two slots — offer both and let the prospect choose
+        state.phase = PHASE_SUGGESTING
+        state.suggested_slots = [s.model_dump(mode="json") for s in slots]
+        slot_list = _format_slot_list(slots)
         log.info(
-            "booking.SLOT_OFFERED_FOR_CONFIRMATION",
+            "booking.TWO_SLOTS_OFFERED",
             call_id=state.call_id,
-            slot=best.start.isoformat(),
-            display=best.start_display,
+            count=len(slots),
         )
         return BookingTurnResult(
             speak_override=(
-                f"I have an opening at {best.start_display}. "
-                "Does that work for you?"
+                f"I have two options: {slot_list}. "
+                "Which works better for you?"
             ),
             consumed=True,
         )
@@ -1017,20 +1014,19 @@ class BookingHandler:
                 consumed=True,
             )
 
-        # Guard: email must be present and valid before hitting the API
+        # Guard: email must be present and valid before hitting the API.
+        # We never ask for email on-call — it must arrive from the campaign lead data.
         if not state.lead_email or not _is_valid_email(state.lead_email):
             log.warning(
                 "booking.EMAIL_MISSING_AT_BOOK",
                 call_id=state.call_id,
                 lead_email=repr(state.lead_email),
             )
-            # Store the confirmed slot so we can book right after collecting email
-            state.parsed_dt = start.isoformat()
-            state.phase = PHASE_ASKING_EMAIL
+            state.phase = PHASE_FAILED
             return BookingTurnResult(
                 speak_override=(
-                    "Before I confirm, could you give me your email address "
-                    "so I can send you the calendar invite?"
+                    "I'd love to lock that in, but I don't have your email on file. "
+                    "Someone from our team will reach out shortly to confirm the details."
                 ),
                 consumed=True,
             )

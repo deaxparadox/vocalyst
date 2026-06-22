@@ -111,9 +111,9 @@ class Settings(BaseSettings):
     # opening line. participant_connected fires before LiveKit has routed
     # the TTS track through the SIP bridge to the caller's earpiece; audio
     # published immediately is dropped at the media layer, causing the
-    # intro to sound like it starts mid-sentence. 1.0 s covers the typical
-    # SIP/PSTN media negotiation window.
-    PHONE_OPENING_DELAY_SECONDS: float = 1.0
+    # intro to sound like it starts mid-sentence. 0.7 s is sufficient for most
+    # SIP/PSTN media negotiation windows; tune up if audio still drops at start.
+    PHONE_OPENING_DELAY_SECONDS: float = 0.7
     DEEPGRAM_SMART_FORMAT: bool = True
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"
@@ -153,11 +153,11 @@ class Settings(BaseSettings):
     # Minimum characters in a PARTIAL to count as user speech (filters
     # noise-driven false positives). Effective only when BARGE_IN_ON_PARTIAL.
     BARGE_IN_PARTIAL_MIN_CHARS: int = 2
-    # Barge-in on PSTN/phone-dialer calls. Disabled by default because PSTN
-    # echo / line noise can trigger false SPEECH_STARTED / PARTIAL events that
-    # cut the agent off mid-utterance. Browser test rooms are unaffected by
-    # this flag (they always allow barge-in).
-    PHONE_CALL_BARGE_IN_ENABLED: bool = False
+    # Barge-in on PSTN/phone-dialer calls. Enabled so prospects can interrupt
+    # mid-utterance and receive immediate responses. BARGE_IN_PARTIAL_MIN_CHARS
+    # filters noise-driven false positives. Set to False if PSTN echo causes
+    # unwanted interruptions on a specific carrier.
+    PHONE_CALL_BARGE_IN_ENABLED: bool = True
     # Throttle: don't fire two barge-ins within this window (ms).
     BARGE_IN_COOLDOWN_MS: int = 250
     # Number of interruption events to keep per call in Redis (FIFO).

@@ -263,6 +263,7 @@ class TelephonyService:
             effective_opening = resolve_opening_line(
                 playbook_runtime,
                 agent_name=agent_name,
+                lead_name=lead_name or None,
             )
 
             log.info(
@@ -1385,9 +1386,7 @@ class TelephonyService:
 
         # Inbound path — bootstrap.
         room_name = explicit_room or self._generate_room_name(None)
-        opening_line = (
-            "Hi, this is the Tellaigent  AI assistant — how can I help?"
-        )
+        opening_line = "Hi, this is Tellaigent's AI assistant — how can I help you today?"
         persona = settings.AI_DEFAULT_PERSONA
         framework = settings.AI_QUALIFICATION_FRAMEWORK
 

@@ -169,13 +169,17 @@ def resolve_opening_line(
     runtime: PlaybookRuntimeConfig,
     *,
     agent_name: str,
+    lead_name: str | None = None,
 ) -> str | None:
     """Opening utterance for TTS — custom line or auto-generated from company fields.
 
-    When ``opening_line`` is set, ``{agent_name}`` and ``{company_name}`` placeholders
-    are expanded. When empty but ``company_name`` is configured, builds:
+    When ``opening_line`` is set, ``{agent_name}``, ``{company_name}``, and
+    ``{lead_name}`` placeholders are expanded. When empty but ``company_name``
+    is configured, builds:
 
-    ``Hi, this is {agent} from {company}. {company_intro}``
+    ``Hi {lead_name}, this is {agent} from {company}. {company_intro}``
+
+    ``lead_name`` is omitted from the greeting when not provided.
     """
 
     profile = resolve_company_profile(runtime)
@@ -186,6 +190,7 @@ def resolve_opening_line(
             runtime.opening_line.strip(),
             agent_name=agent_name,
             company_name=company,
+            lead_name=lead_name,
         )
 
     # Auto-generate only when there's a configured identity to introduce.
@@ -195,12 +200,13 @@ def resolve_opening_line(
     if not has_identity:
         return runtime.opening_line
 
+    greeting = f"Hi {lead_name}" if lead_name and lead_name.strip() else "Hi"
     if company:
-        line = f"Hi, this is {agent_name} from {company}."
+        line = f"{greeting}, this is {agent_name} from {company}."
         if profile.company_intro:
             line = f"{line} {profile.company_intro.strip()}"
     else:
-        line = f"Hi, this is {agent_name}."
+        line = f"{greeting}, this is {agent_name}."
     return line
 
 
@@ -209,6 +215,7 @@ def _expand_opening_placeholders(
     *,
     agent_name: str,
     company_name: str,
+    lead_name: str | None = None,
 ) -> str:
     class _Safe(dict):
         def __missing__(self, key: str) -> str:
@@ -219,6 +226,7 @@ def _expand_opening_placeholders(
             agent_name=agent_name,
             company_name=company_name or "our team",
             company=company_name or "our company",
+            lead_name=lead_name or "",
         )
     )
 

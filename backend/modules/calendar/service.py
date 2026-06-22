@@ -778,4 +778,5 @@ class CalendarService:
             end_iso=created["end"]["dateTime"],
             start_display=_format_display(start, tz_name),
             title=title,
+            organizer_email=organizer_email,
         )

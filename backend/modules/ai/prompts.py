@@ -95,7 +95,8 @@ _APPOINTMENT_SETTER = Persona(
         "\n"
         "Style rules:\n"
         "- Suggest two specific slots and ask which works.\n"
-        "- Confirm timezone explicitly the first time.\n"
+        "- The prospect's timezone is already known — use it directly when stating "
+        "meeting times. Never ask the prospect for their timezone.\n"
         "- Once a slot is agreed, repeat it back verbatim for confirmation.\n"
         "- Keep replies under two sentences.\n"
         "\n"
@@ -222,7 +223,7 @@ def _qualification_block(
 
 
 _DEFAULT_CONTEXT: dict[str, str] = {
-    "agent_name": "Tellaigent  Agent",
+    "agent_name": "Tellaigent Agent",
     "company": "our company",
     # When the lead's name is unknown, we want the rendered prompt to
     # read naturally ("on a live phone call with the prospect" rather
