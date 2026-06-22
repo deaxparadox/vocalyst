@@ -139,6 +139,12 @@ class Settings(BaseSettings):
     OPENAI_MAX_TOKENS: int = 400
     OPENAI_TIMEOUT_SECONDS: float = 30.0
     OPENAI_MAX_RETRIES: int = 2
+    # ADR 0001: drive booking via LLM tool-calling instead of regex intent +
+    # phase machine. OFF by default — the existing BookingHandler path is the
+    # fallback until the tool path is validated on live calls (see spec §4).
+    LLM_BOOKING_TOOLS_ENABLED: bool = False
+    # Max tool round-trips per turn before forcing a text reply (safety cap).
+    LLM_BOOKING_MAX_TOOL_ROUNDS: int = 3
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     OPENAI_EMBEDDING_BATCH_SIZE: int = 64
     # Application-level retries on top of the OpenAI SDK (which is set to 0).

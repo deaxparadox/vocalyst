@@ -1,0 +1,383 @@
+"""Booking tools for the LLM (function calling) — see ADR 0001 / the spec.
+
+The LLM converses freely and calls these tools when it needs real-world
+availability or to book. The tools are the **deterministic trust boundary**:
+they do the real Google Calendar / email work via the existing
+:class:`CalendarService` + :class:`BookingMemory` and return **ground truth**
+the model must speak from. The model can never invent a slot or claim a booking
+the tools did not confirm:
+
+* ``check_availability`` — real free slots for a date (with look-ahead).
+* ``book_meeting`` — books ONLY a slot that was offered this call, is in the
+  future (past the lead-time buffer), and has a valid lead email.
+* ``end_call`` — signals the orchestrator to wrap up.
+
+This module performs no NLU and no regex intent detection — that is the LLM's
+job (ADR 0001). It only validates and executes.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Any, Optional
+
+from common.logging import get_logger
+from config.settings import settings
+from modules.ai.booking_handler import _is_past_slot, _parse_dt, _tz_or_utc
+from modules.ai.booking_state import PHASE_BOOKED, BookingMemory, BookingState
+from modules.calendar.exceptions import (
+    CalendarAPIError,
+    CalendarAuthError,
+    NoCalendarError,
+)
+from modules.calendar.service import CalendarService
+
+log = get_logger("ai.booking_tools")
+
+
+# ---------------------------------------------------------------------------
+# Tool schemas (OpenAI function-calling format)
+# ---------------------------------------------------------------------------
+
+BOOKING_TOOLS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "check_availability",
+            "description": (
+                "Get real open meeting slots from the calendar. Call this before "
+                "proposing or booking any time. Never state specific times that "
+                "did not come from this tool."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "date": {
+                        "type": "string",
+                        "description": (
+                            "Target date as YYYY-MM-DD in the prospect's local "
+                            "timezone. Resolve relative dates (e.g. 'tomorrow', "
+                            "'the 25th') yourself. Omit for the soonest availability."
+                        ),
+                    }
+                },
+                "required": [],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "book_meeting",
+            "description": (
+                "Book a meeting at a slot that check_availability returned this "
+                "call. Returns whether it actually booked and whether the "
+                "confirmation email was sent — only claim success if the result "
+                "says so."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "start_iso": {
+                        "type": "string",
+                        "description": "The start_iso of a slot returned by check_availability.",
+                    }
+                },
+                "required": ["start_iso"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "end_call",
+            "description": "End the call politely once business is done or the prospect wants to stop.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "reason": {"type": "string", "description": "Short reason."}
+                },
+                "required": [],
+            },
+        },
+    },
+]
+
+TOOL_NAMES = {t["function"]["name"] for t in BOOKING_TOOLS}
+
+
+# ---------------------------------------------------------------------------
+# Execution context + result
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class BookingToolContext:
+    """Per-call inputs the executor needs (not exposed to the model)."""
+
+    call_id: str
+    org_id: Optional[uuid.UUID]
+    lead_email: str = ""
+    lead_name: str = ""
+    timezone: str = "UTC"
+    duration_minutes: int = 30
+
+
+@dataclass
+class ToolOutcome:
+    """Executor result: the JSON payload for the model + side-effect flags."""
+
+    payload: dict[str, Any]
+    meeting_booked: bool = False
+    booked_start_display: Optional[str] = None
+    end_call: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Executor
+# ---------------------------------------------------------------------------
+
+
+class BookingToolExecutor:
+    """Runs the booking tools against the real calendar/email services."""
+
+    def __init__(
+        self, *, calendar_svc: CalendarService, booking_memory: BookingMemory
+    ) -> None:
+        self._cal = calendar_svc
+        self._mem = booking_memory
+
+    async def run(
+        self, name: str, args: dict[str, Any], ctx: BookingToolContext
+    ) -> ToolOutcome:
+        try:
+            if name == "check_availability":
+                return await self._check_availability(args, ctx)
+            if name == "book_meeting":
+                return await self._book_meeting(args, ctx)
+            if name == "end_call":
+                return ToolOutcome(
+                    payload={"ok": True}, end_call=True
+                )
+        except (NoCalendarError, CalendarAuthError, CalendarAPIError) as exc:
+            log.warning(
+                "booking_tools.calendar_unavailable",
+                call_id=ctx.call_id,
+                tool=name,
+                error=str(exc),
+            )
+            return ToolOutcome(
+                payload={
+                    "error": "calendar_unavailable",
+                    "message": "Calendar is unreachable; tell the prospect the team will follow up.",
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 — never crash the turn
+            log.exception("booking_tools.tool_failed", call_id=ctx.call_id, tool=name)
+            return ToolOutcome(
+                payload={"error": "tool_failed", "message": str(exc)}
+            )
+        return ToolOutcome(payload={"error": f"unknown tool: {name}"})
+
+    # ------------------------------------------------------------------
+
+    async def _state(self, ctx: BookingToolContext) -> BookingState:
+        state = await self._mem.get(ctx.call_id)
+        state.call_id = ctx.call_id
+        if ctx.org_id and not state.org_id:
+            state.org_id = str(ctx.org_id)
+        if ctx.lead_email and not state.lead_email:
+            state.lead_email = ctx.lead_email
+        if ctx.lead_name and not state.lead_name:
+            state.lead_name = ctx.lead_name
+        state.timezone = ctx.timezone or state.timezone or "UTC"
+        state.duration_minutes = ctx.duration_minutes
+        return state
+
+    async def _check_availability(
+        self, args: dict[str, Any], ctx: BookingToolContext
+    ) -> ToolOutcome:
+        tz = _tz_or_utc(ctx.timezone)
+        # Resolve the requested date (default: today in the lead's tz).
+        target = self._resolve_date(args.get("date"), tz)
+        slots = await self._cal.get_free_slots(
+            org_id=ctx.org_id,
+            target_date=target,
+            duration_minutes=ctx.duration_minutes,
+            timezone=ctx.timezone,
+            count=2,
+        )
+        # Look ahead when the target day is empty (don't dead-end on "no openings").
+        if not slots:
+            for _ in range(max(0, settings.CALENDAR_SLOTS_LOOKAHEAD_DAYS)):
+                target = target + timedelta(days=1)
+                slots = await self._cal.get_free_slots(
+                    org_id=ctx.org_id,
+                    target_date=target,
+                    duration_minutes=ctx.duration_minutes,
+                    timezone=ctx.timezone,
+                    count=2,
+                )
+                if slots:
+                    break
+
+        state = await self._state(ctx)
+        offered = [
+            {"start_iso": s.start.isoformat(), "display": s.start_display}
+            for s in slots
+        ]
+        # Remember what we offered so book_meeting can refuse un-offered slots.
+        state.suggested_slots = [s.model_dump(mode="json") for s in slots]
+        await self._mem.save(ctx.call_id, state)
+        log.info(
+            "booking_tools.CHECK_AVAILABILITY",
+            call_id=ctx.call_id,
+            target_date=str(target),
+            count=len(offered),
+        )
+        if not offered:
+            return ToolOutcome(
+                payload={"slots": [], "note": "No openings found in the next several days."}
+            )
+        return ToolOutcome(payload={"date": str(target), "slots": offered})
+
+    async def _book_meeting(
+        self, args: dict[str, Any], ctx: BookingToolContext
+    ) -> ToolOutcome:
+        start_iso = str(args.get("start_iso") or "")
+        state = await self._state(ctx)
+
+        start = _parse_dt(start_iso)
+        if start is None:
+            return ToolOutcome(payload={"booked": False, "reason": "unparseable_time"})
+
+        # 1) The slot must have been offered by check_availability this call.
+        #    Compare parsed datetimes (robust to ISO formatting differences).
+        offered = [
+            d for d in (_parse_dt(str(s.get("start"))) for s in (state.suggested_slots or []))
+            if d is not None
+        ]
+        if not any(abs((start - o).total_seconds()) < 60 for o in offered):
+            log.info(
+                "booking_tools.BOOK_REJECTED",
+                call_id=ctx.call_id,
+                reason="slot_not_offered",
+                start_iso=start_iso,
+            )
+            return ToolOutcome(
+                payload={
+                    "booked": False,
+                    "reason": "slot_not_offered",
+                    "message": "Call check_availability first and book one of the returned slots.",
+                }
+            )
+
+        # 2) Future + lead-time buffer.
+        buffer_min = max(0, settings.CALENDAR_MIN_LEAD_MINUTES)
+        if _is_past_slot(start) or start <= datetime.now(start.tzinfo) + timedelta(minutes=buffer_min):
+            return ToolOutcome(
+                payload={"booked": False, "reason": "slot_in_past_or_too_soon",
+                         "message": "That slot is no longer bookable; offer a later one."}
+            )
+
+        # 3) Valid lead email (we never collect it on-call).
+        from modules.ai.booking_handler import _is_valid_email
+
+        if not state.lead_email or not _is_valid_email(state.lead_email):
+            log.warning("booking_tools.BOOK_REJECTED", call_id=ctx.call_id, reason="no_email")
+            return ToolOutcome(
+                payload={"booked": False, "reason": "missing_email",
+                         "message": "No email on file; tell the prospect the team will follow up to confirm."}
+            )
+
+        # 4) Re-check availability, then book.
+        available = await self._cal.is_slot_available(
+            org_id=ctx.org_id, start=start, duration_minutes=ctx.duration_minutes
+        )
+        if not available:
+            return ToolOutcome(
+                payload={"booked": False, "reason": "slot_taken",
+                         "message": "That slot was just taken; call check_availability again."}
+            )
+
+        event = await self._cal.book_meeting(
+            org_id=ctx.org_id,
+            start=start,
+            duration_minutes=ctx.duration_minutes,
+            title="Meeting",
+            description=f"Meeting booked via AI call with {state.lead_name}.",
+            attendee_email=state.lead_email,
+            attendee_name=state.lead_name,
+            timezone=ctx.timezone,
+        )
+
+        email_sent = await self._send_confirmation(ctx, state, event)
+
+        state.phase = PHASE_BOOKED
+        state.booked_event_id = event.event_id
+        state.meet_link = event.meet_link
+        state.booked_start_display = event.start_display
+        state.calendar_booked = True
+        state.email_sent_success = email_sent
+        await self._mem.save(ctx.call_id, state)
+
+        log.info(
+            "booking_tools.MEETING_BOOKED",
+            call_id=ctx.call_id,
+            start_display=event.start_display,
+            email_sent=email_sent,
+        )
+        return ToolOutcome(
+            payload={
+                "booked": True,
+                "display": event.start_display,
+                "meet_link": event.meet_link,
+                "email_sent": email_sent,
+            },
+            meeting_booked=True,
+            booked_start_display=event.start_display,
+        )
+
+    async def _send_confirmation(
+        self, ctx: BookingToolContext, state: BookingState, event
+    ) -> bool:
+        """Send the lead confirmation email (best-effort). Returns success."""
+
+        from common.email.meeting_confirmation import send_meeting_confirmation
+        from database.session import SessionLocal
+
+        start = _parse_dt(event.start_iso) if getattr(event, "start_iso", None) else None
+        try:
+            db = SessionLocal()
+            try:
+                return bool(
+                    await send_meeting_confirmation(
+                        to_email=state.lead_email,
+                        to_name=state.lead_name,
+                        slot=start,
+                        meet_link=event.meet_link or getattr(event, "html_link", None),
+                        organizer_name="Our Team",
+                        timezone=ctx.timezone,
+                        duration_minutes=ctx.duration_minutes,
+                        org_id=ctx.org_id,
+                        db=db,
+                    )
+                )
+            finally:
+                db.close()
+        except Exception as exc:  # noqa: BLE001 — email failure is non-fatal
+            log.warning(
+                "booking_tools.email_failed", call_id=ctx.call_id, error=str(exc)
+            )
+            return False
+
+    @staticmethod
+    def _resolve_date(raw: Optional[str], tz) -> date:
+        if raw:
+            try:
+                return date.fromisoformat(raw[:10])
+            except ValueError:
+                pass
+        return datetime.now(tz).date()

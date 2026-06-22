@@ -17,9 +17,10 @@ hierarchy so the HTTP layer and the orchestrator can react uniformly.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from dataclasses import dataclass
-from typing import AsyncIterator, Iterable, Sequence
+from typing import Any, AsyncIterator, Iterable, Sequence
 
 from openai import (
     APIConnectionError,
@@ -57,6 +58,30 @@ class StreamChunk:
     is_first: bool = False
     is_final: bool = False
     finish_reason: str | None = None
+
+
+@dataclass
+class ToolCall:
+    """A single tool/function call requested by the model."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass
+class ToolTurnResult:
+    """Result of one tool-enabled round.
+
+    ``assistant_message`` is the raw OpenAI assistant message dict (carrying
+    any ``tool_calls``) so the caller can append it verbatim before the tool
+    result messages in the next round. ``tool_calls`` is the parsed form.
+    """
+
+    text: str
+    tool_calls: list[ToolCall]
+    assistant_message: dict[str, Any]
+    stats: ChatTurnStats
 
 
 # ---------------------------------------------------------------------------
@@ -189,6 +214,91 @@ class OpenAIClient:
             finish_reason=stats.finish_reason,
         )
         return ChatTurnResult(text=text, stats=stats)
+
+    # ------------------------------------------------------------------
+    # Tool calling (one round) — caller drives the execution loop
+    # ------------------------------------------------------------------
+
+    async def complete_with_tools(
+        self,
+        messages: list[dict[str, Any]],
+        *,
+        tools: list[dict[str, Any]],
+        tool_choice: str = "auto",
+        model: str | None = None,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        user: str | None = None,
+    ) -> ToolTurnResult:
+        """One non-streaming round with tools.
+
+        ``messages`` are raw OpenAI-format dicts (system/user/assistant/tool) —
+        the tool-execution loop needs roles our :class:`ChatMessage` doesn't
+        model. Returns the assistant text (if any), the parsed tool calls, and
+        the raw assistant message for appending to the next round.
+        """
+
+        mdl = model or self._model
+        t0 = time.perf_counter()
+        try:
+            resp = await self._client.chat.completions.create(
+                model=mdl,
+                messages=messages,
+                tools=tools,
+                tool_choice=tool_choice,
+                temperature=temperature if temperature is not None else self._temperature,
+                max_tokens=max_tokens or self._max_tokens,
+                user=user,
+                stream=False,
+            )
+        except Exception as exc:
+            self._raise_translated(exc, mdl)
+            raise  # pragma: no cover
+
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        choice = resp.choices[0]
+        msg = choice.message
+        usage = resp.usage
+
+        parsed: list[ToolCall] = []
+        raw_tool_calls: list[dict[str, Any]] = []
+        for tc in (getattr(msg, "tool_calls", None) or []):
+            raw_args = tc.function.arguments or "{}"
+            try:
+                args = json.loads(raw_args)
+            except (json.JSONDecodeError, TypeError):
+                args = {}
+            parsed.append(ToolCall(id=tc.id, name=tc.function.name, arguments=args))
+            raw_tool_calls.append(
+                {
+                    "id": tc.id,
+                    "type": "function",
+                    "function": {"name": tc.function.name, "arguments": raw_args},
+                }
+            )
+
+        assistant_message: dict[str, Any] = {
+            "role": "assistant",
+            "content": msg.content or "",
+        }
+        if raw_tool_calls:
+            assistant_message["tool_calls"] = raw_tool_calls
+
+        stats = ChatTurnStats(
+            latency_ms=latency_ms,
+            ttft_ms=latency_ms,
+            prompt_tokens=getattr(usage, "prompt_tokens", 0) if usage else 0,
+            completion_tokens=getattr(usage, "completion_tokens", 0) if usage else 0,
+            total_tokens=getattr(usage, "total_tokens", 0) if usage else 0,
+            finish_reason=choice.finish_reason,
+            model=resp.model or mdl,
+        )
+        return ToolTurnResult(
+            text=(msg.content or "").strip(),
+            tool_calls=parsed,
+            assistant_message=assistant_message,
+            stats=stats,
+        )
 
     # ------------------------------------------------------------------
     # Streaming
