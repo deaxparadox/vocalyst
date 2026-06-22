@@ -419,6 +419,13 @@ class Settings(BaseSettings):
     # passed"). Also gives the prospect realistic lead time to join.
     CALENDAR_MIN_LEAD_MINUTES: int = 30
 
+    # Business timezone used to book a meeting when neither the lead nor the
+    # campaign supplies one. REQUIRED (no default) and must be a valid IANA zone
+    # (e.g. "Asia/Kolkata") — a booking product with no business timezone is a
+    # misconfiguration that must fail at startup, never silently fall back to UTC
+    # (which booked meetings at 5:30 AM). See ADR 0001 / Increment 2 spec §3.4.
+    BUSINESS_DEFAULT_TIMEZONE: str
+
     @property
     def internal_service_token(self) -> str:
         """Effective shared secret for internal service-to-service auth."""
@@ -499,6 +506,16 @@ class Settings(BaseSettings):
 
         if not 0.0 <= self.KNOWLEDGE_MIN_SIMILARITY_SCORE <= 1.0:
             raise ValueError("KNOWLEDGE_MIN_SIMILARITY_SCORE must be between 0.0 and 1.0")
+
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(self.BUSINESS_DEFAULT_TIMEZONE)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(
+                "BUSINESS_DEFAULT_TIMEZONE must be a valid IANA timezone "
+                f'(e.g. "Asia/Kolkata"); got {self.BUSINESS_DEFAULT_TIMEZONE!r}'
+            )
 
         return self
 

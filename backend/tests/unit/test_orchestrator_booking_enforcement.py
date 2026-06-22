@@ -121,6 +121,39 @@ async def test_booking_handler_skipped_runs_gpt():
 
 
 @pytest.mark.asyncio
+async def test_flag_on_bypasses_phase_machine_and_runs_gpt():
+    """Increment 2 (spec §3.1): with LLM_BOOKING_TOOLS_ENABLED, the rigid phase
+    machine is bypassed entirely — respond_turn (the LLM, which owns the tools)
+    drives every turn, even when the legacy handler WOULD have consumed it."""
+    from config.settings import settings
+
+    handler = MagicMock()
+    handler.process_turn = AsyncMock(
+        return_value=BookingTurnResult(
+            speak_override="Your meeting has been booked.",
+            consumed=True,
+            meeting_booked=True,
+        )
+    )
+    orch, tts, ai = _make_orchestrator(booking_handler=handler)
+    ai.respond_turn = AsyncMock(
+        return_value=_turn_result("Sure — what day works best for you?")
+    )
+
+    with (
+        patch.object(settings, "LLM_BOOKING_TOOLS_ENABLED", True),
+        patch.object(orch, "_safe_speak", new_callable=AsyncMock) as speak_mock,
+        patch("modules.ai.orchestrator.with_timeout", side_effect=_passthrough_timeout),
+        patch("modules.ai.orchestrator.with_retry", side_effect=_passthrough_retry),
+    ):
+        await orch._handle_user_turn(tts, "We can meet tomorrow at 11 AM")
+
+    handler.process_turn.assert_not_awaited()
+    ai.respond_turn.assert_awaited_once()
+    speak_mock.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_booking_failure_speaks_handler_message_not_gpt():
     handler = MagicMock()
     handler.process_turn = AsyncMock(

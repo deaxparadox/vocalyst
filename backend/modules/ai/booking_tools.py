@@ -18,6 +18,7 @@ job (ADR 0001). It only validates and executes.
 
 from __future__ import annotations
 
+import json
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -35,6 +36,94 @@ from modules.calendar.exceptions import (
 from modules.calendar.service import CalendarService
 
 log = get_logger("ai.booking_tools")
+
+
+def _is_valid_iana(tz: Optional[str]) -> bool:
+    if not tz or not tz.strip():
+        return False
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        ZoneInfo(tz.strip())
+        return True
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+
+
+def resolve_booking_timezone(
+    *,
+    lead_tz: Optional[str],
+    campaign_tz: Optional[str],
+    default_tz: str,
+) -> tuple[str, bool]:
+    """Resolve the timezone to book in, with NO silent UTC (spec §3.4, rule 5).
+
+    Order: lead -> campaign -> business default. Returns ``(tz, used_default)``;
+    ``used_default`` is True when neither lead nor campaign supplied a usable
+    IANA zone, so the caller logs loudly and has the agent confirm the tz.
+    """
+
+    for candidate in (lead_tz, campaign_tz):
+        if _is_valid_iana(candidate):
+            return candidate.strip(), False
+    return default_tz, True
+
+
+# Spoken when the model can't conclude the booking within the round budget.
+# Explicit, safe fallback (rule 5) — never a silent dead-end.
+TOOL_LOOP_FALLBACK_REPLY = (
+    "I want to make sure I get the details right — let me have the team follow up "
+    "shortly to lock in a time that works for you."
+)
+
+
+async def run_booking_tool_loop(
+    *,
+    openai_client: Any,
+    messages: list[dict[str, Any]],
+    executor: Any,
+    ctx: "BookingToolContext",
+    tools: list[dict[str, Any]],
+    max_rounds: int,
+    call_id: str = "",
+) -> tuple[str, Optional["ToolOutcome"], bool]:
+    """Drive the LLM tool-calling loop (spec §3.3).
+
+    Each round: ask the model with tools; if it returns tool calls, execute each
+    against the deterministic :class:`BookingToolExecutor` and append the
+    ground-truth payload as a ``tool`` message, then loop. The loop ends when the
+    model replies with plain text (no tool calls). Returns
+    ``(reply_text, booked_outcome, end_call)``. ``booked_outcome`` is the
+    ``ToolOutcome`` of a successful ``book_meeting`` (or None); the caller uses it
+    to mark the meeting status. Rounds exhausted ⇒ explicit logged fallback.
+    """
+
+    cid = call_id or ctx.call_id
+    booked_outcome: Optional[ToolOutcome] = None
+    end_call = False
+
+    for _ in range(max(1, max_rounds)):
+        result = await openai_client.complete_with_tools(messages, tools=tools, user=cid)
+        if not result.tool_calls:
+            return result.text, booked_outcome, end_call
+
+        messages.append(result.assistant_message)
+        for call in result.tool_calls:
+            outcome = await executor.run(call.name, call.arguments, ctx)
+            if outcome.meeting_booked:
+                booked_outcome = outcome
+            if outcome.end_call:
+                end_call = True
+            messages.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": json.dumps(outcome.payload),
+                }
+            )
+
+    log.warning("ai.booking_tool_loop.max_rounds_exhausted", call_id=cid)
+    return TOOL_LOOP_FALLBACK_REPLY, booked_outcome, end_call
 
 
 # ---------------------------------------------------------------------------
@@ -192,7 +281,9 @@ class BookingToolExecutor:
             state.lead_email = ctx.lead_email
         if ctx.lead_name and not state.lead_name:
             state.lead_name = ctx.lead_name
-        state.timezone = ctx.timezone or state.timezone or "UTC"
+        # Never silent UTC (rule 5): the caller resolves ctx.timezone explicitly;
+        # the last resort is the configured business default, not UTC.
+        state.timezone = ctx.timezone or state.timezone or settings.BUSINESS_DEFAULT_TIMEZONE
         state.duration_minutes = ctx.duration_minutes
         return state
 

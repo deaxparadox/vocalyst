@@ -1178,10 +1178,15 @@ class ConversationOrchestrator:
         )
 
         # --- Booking handler runs BEFORE GPT (verified calendar/email only) ---
-        booking_result = await self._execute_booking_handler(user_text)
-        if booking_result is not None and booking_result.consumed:
-            await self._speak_booking_result(tts_session, user_text, booking_result)
-            return
+        # When the LLM booking-tools path is enabled (ADR 0001 / Increment 2),
+        # the rigid phase machine is bypassed entirely: respond_turn drives the
+        # conversation and performs booking via tools, so it can always answer
+        # questions instead of being locked out by the handler (spec §3.1).
+        if not settings.LLM_BOOKING_TOOLS_ENABLED:
+            booking_result = await self._execute_booking_handler(user_text)
+            if booking_result is not None and booking_result.consumed:
+                await self._speak_booking_result(tts_session, user_text, booking_result)
+                return
 
         def _on_llm_retry(attempt: int, exc: BaseException) -> None:
             self._health.get("llm").record_retry(exc)
