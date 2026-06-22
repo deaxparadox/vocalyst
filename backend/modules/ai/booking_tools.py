@@ -112,8 +112,6 @@ async def run_booking_tool_loop(
         messages.append(result.assistant_message)
         for call in result.tool_calls:
             outcome = await executor.run(call.name, call.arguments, ctx)
-            if outcome.meeting_booked:
-                booked_outcome = outcome
             if outcome.end_call:
                 end_call = True
             messages.append(
@@ -123,6 +121,16 @@ async def run_booking_tool_loop(
                     "content": json.dumps(outcome.payload),
                 }
             )
+            # On a confirmed booking, stop immediately and speak the ground-truth
+            # confirmation. Continuing risks exhausting rounds (the user then hears
+            # the generic fallback) or the model re-booking. Deterministic = safe.
+            if outcome.meeting_booked:
+                booked_outcome = outcome
+                display = outcome.booked_start_display or "the time we discussed"
+                confirm = f"You're all set — your meeting is booked for {display}."
+                if outcome.payload.get("email_sent"):
+                    confirm += " I've sent a calendar invite with the details to your email."
+                return confirm, booked_outcome, end_call, last_stats
 
     log.warning("ai.booking_tool_loop.max_rounds_exhausted", call_id=cid)
     return TOOL_LOOP_FALLBACK_REPLY, booked_outcome, end_call, last_stats

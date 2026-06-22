@@ -95,10 +95,11 @@ async def test_tool_call_then_text_executes_and_appends_tool_message():
 async def test_booked_outcome_is_surfaced():
     client = _FakeClient([
         _result(tool_calls=[_call("b1", "book_meeting", {"start_iso": "2026-06-23T14:00:00+05:30"})]),
-        _result(text="You're booked for 2 PM. A calendar invite is on its way."),
+        _result(text="(model should never be asked for this round)"),
     ])
     execu = _FakeExecutor([
-        ToolOutcome(payload={"booked": True}, meeting_booked=True, booked_start_display="2 PM, June 23"),
+        ToolOutcome(payload={"booked": True, "email_sent": True}, meeting_booked=True,
+                    booked_start_display="2 PM, June 23"),
     ])
 
     reply, booked, end_call, stats = await run_booking_tool_loop(
@@ -108,6 +109,10 @@ async def test_booked_outcome_is_surfaced():
 
     assert booked is not None and booked.meeting_booked is True
     assert booked.booked_start_display == "2 PM, June 23"
+    # On a successful booking the loop must STOP and confirm with the real
+    # display — not waste rounds and fall through to the exhausted-fallback.
+    assert "2 PM, June 23" in reply
+    assert len(client.round_messages) == 1  # did not consult the model again
 
 
 @pytest.mark.asyncio

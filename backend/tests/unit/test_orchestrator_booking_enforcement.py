@@ -154,6 +154,29 @@ async def test_flag_on_bypasses_phase_machine_and_runs_gpt():
 
 
 @pytest.mark.asyncio
+async def test_tool_path_booking_sets_meeting_status_booked():
+    """Increment 2 bugfix #3: a booking via the tool path must update
+    meeting_status, not leave the call recorded as not_booked."""
+    from config.settings import settings
+    from modules.ai.orchestrator import MEETING_STATUS_BOOKED
+
+    orch, tts, ai = _make_orchestrator(booking_handler=None)
+    booked = _turn_result("You're all set — your meeting is booked for 2 PM, June 23.")
+    booked.meeting_booked = True
+    ai.respond_turn = AsyncMock(return_value=booked)
+
+    with (
+        patch.object(settings, "LLM_BOOKING_TOOLS_ENABLED", True),
+        patch.object(orch, "_safe_speak", new_callable=AsyncMock),
+        patch("modules.ai.orchestrator.with_timeout", side_effect=_passthrough_timeout),
+        patch("modules.ai.orchestrator.with_retry", side_effect=_passthrough_retry),
+    ):
+        await orch._handle_user_turn(tts, "The 2 PM works")
+
+    assert orch._meeting_status == MEETING_STATUS_BOOKED
+
+
+@pytest.mark.asyncio
 async def test_booking_failure_speaks_handler_message_not_gpt():
     handler = MagicMock()
     handler.process_turn = AsyncMock(

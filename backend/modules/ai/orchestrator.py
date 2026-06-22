@@ -1265,7 +1265,11 @@ class ConversationOrchestrator:
             history_length=result.history_length,
         )
 
-        if self._booking_handler is None:
+        if getattr(result, "meeting_booked", False):
+            # Tool path (ADR 0001) booked a real meeting — record it as such.
+            # (respond_turn already advanced the conversation flow.)
+            await self._set_meeting_status(MEETING_STATUS_BOOKED, reason="tool_booking")
+        elif self._booking_handler is None:
             # Fallback: lightweight regex-based detection (no real booking)
             prior_agent_text = await self._ai.get_last_assistant_text(self._call_id)
             new_status = detect_meeting_status(

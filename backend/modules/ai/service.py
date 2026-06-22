@@ -104,6 +104,7 @@ class TurnResult:
     branch_end_call_message: str | None = None
     call_complete: bool = False
     call_complete_message: str | None = None
+    meeting_booked: bool = False
 
 
 
@@ -114,14 +115,22 @@ _OPT_OUT_REPLY = (
 )
 
 
-def _booking_tools_instruction(*, tz: str, confirm_tz: bool, guard=None) -> str:
+def _booking_tools_instruction(*, tz: str, confirm_tz: bool, today=None, guard=None) -> str:
     """The tools-mode instruction block injected into the system prompt."""
 
-    lines = [
-        "SCHEDULING: to schedule, call check_availability first, then book_meeting "
-        "with a slot it returned. State only availability or booking facts that a "
-        "tool returned — never invent times, and never claim a booking or email a "
-        "tool did not confirm.",
+    lines = []
+    if today is not None:
+        lines.append(
+            f"TODAY is {today.isoformat()} ({today.strftime('%A')}) in {tz}. "
+            "Resolve every relative date (today, tomorrow, 'the 25th') from this "
+            "date. NEVER use a past year."
+        )
+    lines += [
+        "SCHEDULING: to schedule, call check_availability first, then book_meeting. "
+        "Pass book_meeting the EXACT start_iso string that check_availability "
+        "returned, verbatim — do not retype, reformat, or change its date/year. "
+        "State only availability or booking facts that a tool returned — never "
+        "invent times, and never claim a booking or email a tool did not confirm.",
         f"Express all times in the prospect's timezone ({tz}).",
     ]
     if confirm_tz:
@@ -553,8 +562,9 @@ class AIService:
         effective_org_id = organization_id or organization_id_from_meta(meta)
 
         tools_end_call = False
+        tools_meeting_booked = False
         if settings.LLM_BOOKING_TOOLS_ENABLED:
-            reply_text, stats, tools_end_call = await self._respond_with_tools(
+            reply_text, stats, tools_end_call, tools_meeting_booked = await self._respond_with_tools(
                 call_id=call_id,
                 user_input=user_input,
                 effective_persona=effective_persona,
@@ -675,6 +685,7 @@ class AIService:
             branch_end_call_message=reply_text if tools_end_call else None,
             call_complete=call_complete,
             call_complete_message=call_complete_message,
+            meeting_booked=tools_meeting_booked,
         )
 
     async def _respond_with_tools(
@@ -688,7 +699,7 @@ class AIService:
         merged_ctx: dict,
         playbook,
         snapshot,
-    ) -> tuple[str, ChatTurnStats, bool]:
+    ) -> tuple[str, ChatTurnStats, bool, bool]:
         """Increment 2 (ADR 0001 / spec §3.3): the LLM drives the turn and books
         via tools. Compliance tripwire runs first; the timezone is resolved
         explicitly (never silent UTC); the tool loop performs real calendar
@@ -710,7 +721,7 @@ class AIService:
             log.info("ai.compliance.opt_out", call_id=call_id)
             # TODO(Increment 2 tail): also record campaign outcome "opted_out" so the
             # dialer suppresses future calls (DNC). No lead-level suppress API today.
-            return _OPT_OUT_REPLY, ChatTurnStats(), True
+            return _OPT_OUT_REPLY, ChatTurnStats(), True, False
 
         # Timezone: lead -> campaign -> business default; NEVER silent UTC.
         tz, used_default = resolve_booking_timezone(
@@ -721,11 +732,15 @@ class AIService:
         if used_default:
             log.warning("ai.booking.tz_fallback", call_id=call_id, used=tz)
 
+        from datetime import datetime as _dt
+        from zoneinfo import ZoneInfo
+
+        today_local = _dt.now(ZoneInfo(tz)).date()
         merged_ctx = {
             **merged_ctx,
             "workflow_block": (
                 f'{merged_ctx.get("workflow_block", "")}\n\n'
-                f"{_booking_tools_instruction(tz=tz, confirm_tz=used_default, guard=guard)}"
+                f"{_booking_tools_instruction(tz=tz, confirm_tz=used_default, today=today_local, guard=guard)}"
             ),
         }
 
@@ -773,10 +788,16 @@ class AIService:
             await self._memory.record_user_turn(call_id, user_input)
             raise
 
-        if booked_outcome is not None and booked_outcome.meeting_booked:
+        meeting_booked = booked_outcome is not None and booked_outcome.meeting_booked
+        if meeting_booked:
             await self.mark_call_booking_complete(call_id)
 
-        return (reply_text or self._fallback_reply()), (stats or ChatTurnStats()), bool(end_call)
+        return (
+            (reply_text or self._fallback_reply()),
+            (stats or ChatTurnStats()),
+            bool(end_call),
+            bool(meeting_booked),
+        )
 
     async def _load_booking_context(self, call_id: str) -> dict:
         """Load booking ground-truth for prompt injection (best-effort)."""
