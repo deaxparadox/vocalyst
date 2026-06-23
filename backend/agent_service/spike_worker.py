@@ -30,6 +30,7 @@ from livekit.agents import (
     AgentSession,
     JobContext,
     RoomInputOptions,
+    TurnHandlingOptions,
     WorkerOptions,
     cli,
     inference,
@@ -77,6 +78,14 @@ class SpikeAgent(Agent):
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
 
+    # Non-deprecated turn config (the bare turn_detection=/allow_interruptions= args
+    # are deprecated in 1.6 → use turn_handling). Interruptions are on by default;
+    # bundled Silero VAD is the default (no explicit vad=). Add the native
+    # model-based turn detector on top when enabled.
+    turn_handling: TurnHandlingOptions = {}
+    if USE_MODEL_TURN_DETECTOR:
+        turn_handling["turn_detection"] = inference.TurnDetector()
+
     session = AgentSession(
         stt=deepgram.STT(
             model=DEEPGRAM_MODEL, language="en", api_key=_require("DEEPGRAM_API_KEY")
@@ -87,10 +96,7 @@ async def entrypoint(ctx: JobContext) -> None:
             model=ELEVEN_MODEL,
             api_key=_require("ELEVENLABS_API_KEY"),
         ),
-        # Bundled Silero VAD is the default (no explicit vad=). Native model-based
-        # turn detection on top, when enabled.
-        turn_detection=inference.TurnDetector() if USE_MODEL_TURN_DETECTOR else None,
-        allow_interruptions=True,
+        turn_handling=turn_handling,
     )
 
     await session.start(
