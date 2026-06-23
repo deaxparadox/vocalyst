@@ -1,0 +1,227 @@
+"""Phase 3 — booking-enabled LiveKit Agents worker (ADR 0002 / spec §4.3).
+
+Adds scheduling to the validated Phase-2 voice pipeline by exposing the EXISTING,
+live-validated booking logic as framework @function_tools:
+  * check_availability / book_meeting / end_call  ->  modules.ai.booking_tools.BookingToolExecutor
+
+The booking/calendar/validation logic is REUSED, not rewritten. The agent's LLM
+(livekit-plugins-openai) drives the tools; the executor stays the deterministic
+trust boundary (offered-slot/future/lead-time/valid-email checks, real calendar).
+
+Run (agent venv), with a test org that has a connected Google Calendar + a lead
+email so book_meeting can complete:
+
+  TEST_BOOKING_ORG_ID=<org-uuid> TEST_LEAD_EMAIL=<email> TEST_LEAD_NAME="Test Lead" \
+    venv/alex-agent/bin/python backend/agent_service/booking_worker.py console
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from dotenv import load_dotenv
+
+# Make the backend package root importable (config.*, modules.*) regardless of how
+# the worker is launched (script dir is agent_service/, not backend/).
+_BACKEND_ROOT = Path(__file__).resolve().parent.parent
+if str(_BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_ROOT))
+
+# Load backend/.env into os.environ BEFORE importing config/modules — the backend
+# modules build `settings` at import time and need the env present.
+_BACKEND_ENV = _BACKEND_ROOT / ".env"
+load_dotenv(_BACKEND_ENV)
+
+from livekit.agents import (  # noqa: E402
+    Agent,
+    AgentSession,
+    JobContext,
+    RoomInputOptions,
+    RunContext,
+    TurnHandlingOptions,
+    WorkerOptions,
+    cli,
+    function_tool,
+    inference,
+)
+from livekit.plugins import deepgram, elevenlabs, noise_cancellation, openai  # noqa: E402
+
+# Backend shared modules (openai-free) — safe now that env is loaded.
+from config.settings import settings  # noqa: E402
+from modules.ai.booking_state import BookingMemory  # noqa: E402
+from modules.ai.booking_tools import (  # noqa: E402
+    BookingToolContext,
+    BookingToolExecutor,
+    resolve_booking_timezone,
+)
+from modules.calendar.service import CalendarService  # noqa: E402
+
+# --- Provider + sensitivity config (shared with the Phase-2 spike) ---------
+USE_MODEL_TURN_DETECTOR = True
+VAD_ACTIVATION_THRESHOLD = 0.3
+VAD_MIN_SPEECH_DURATION = 0.05
+INTERRUPTION_MIN_DURATION = 0.3
+INTERRUPTION_MIN_WORDS = 0
+ELEVEN_VOICE_ID = "exsUS4vynmxd379XN4yO"
+ELEVEN_MODEL = "eleven_turbo_v2_5"
+DEEPGRAM_MODEL = "nova-3"
+OPENAI_MODEL = "gpt-4o"
+
+
+def _require(name: str) -> str:
+    value = os.environ.get(name)
+    if not value:
+        raise RuntimeError(f"{name} is required — set it in {_BACKEND_ENV}")
+    return value
+
+
+@dataclass
+class BookingUserData:
+    """Per-call booking context + executor, stored on the AgentSession."""
+
+    executor: BookingToolExecutor
+    ctx: BookingToolContext
+
+
+# --- Tools: thin wrappers over the validated executor (ground truth) --------
+@function_tool
+async def check_availability(
+    ctx: RunContext, date: str | None = None, part_of_day: str | None = None
+) -> dict:
+    """Get real open meeting slots from the calendar. Call this BEFORE proposing
+    or booking any time. `date` is YYYY-MM-DD (or omit for the soonest). Never
+    state times that did not come from this tool."""
+    ud: BookingUserData = ctx.userdata
+    outcome = await ud.executor.run(
+        "check_availability", {"date": date, "part_of_day": part_of_day}, ud.ctx
+    )
+    return outcome.payload
+
+
+@function_tool
+async def book_meeting(ctx: RunContext, start_iso: str) -> dict:
+    """Book a meeting. `start_iso` MUST be the exact `start_iso` string that
+    check_availability returned, verbatim. Returns whether it was booked; relay
+    only what this returns — never claim a booking it did not confirm."""
+    ud: BookingUserData = ctx.userdata
+    outcome = await ud.executor.run("book_meeting", {"start_iso": start_iso}, ud.ctx)
+    return outcome.payload
+
+
+@function_tool
+async def end_call(ctx: RunContext, reason: str = "") -> dict:
+    """End the call politely once scheduling is done or the prospect opts out."""
+    return {"ok": True}
+
+
+def _instructions(*, tz: str, today, confirm_tz: bool) -> str:
+    lines = [
+        "You are Sarah, a friendly, concise SDR for Aifficient. Speak naturally and "
+        "briefly, like a real phone call; let the caller interrupt you. No emojis or symbols.",
+        f"TODAY is {today.isoformat()} ({today.strftime('%A')}) in {tz}. Resolve relative "
+        "dates (today, tomorrow, 'the 25th') from this date; NEVER use a past year.",
+        "To schedule: call check_availability, then book_meeting with the EXACT start_iso it "
+        "returned. State only availability/booking facts a tool returned; never invent times "
+        "or claim a booking/email a tool did not confirm.",
+        f"Express times in the prospect's timezone ({tz}).",
+    ]
+    if confirm_tz:
+        lines.append(
+            f"No timezone was provided, so you are assuming {tz} — confirm it verbally before booking."
+        )
+    return " ".join(lines)
+
+
+def _build_userdata(ctx: JobContext) -> tuple[BookingUserData, str, object, bool]:
+    """Resolve booking context from job metadata (real call) or TEST_* env (console)."""
+    meta: dict = {}
+    raw = getattr(ctx.job, "metadata", None) if ctx.job else None
+    if raw:
+        try:
+            meta = json.loads(raw)
+        except (ValueError, TypeError):
+            meta = {}
+
+    org_id = meta.get("org_id") or os.environ.get("TEST_BOOKING_ORG_ID")
+    if not org_id:
+        raise RuntimeError(
+            "No org_id in job metadata and TEST_BOOKING_ORG_ID unset — required to reach the calendar."
+        )
+    lead_email = meta.get("lead_email") or os.environ.get("TEST_LEAD_EMAIL", "")
+    lead_name = meta.get("lead_name") or os.environ.get("TEST_LEAD_NAME", "")
+
+    tz, used_default = resolve_booking_timezone(
+        lead_tz=meta.get("timezone"),
+        campaign_tz=meta.get("campaign_timezone"),
+        default_tz=settings.BUSINESS_DEFAULT_TIMEZONE,
+    )
+    import uuid as _uuid
+
+    booking_ctx = BookingToolContext(
+        call_id=ctx.room.name,
+        org_id=_uuid.UUID(str(org_id)),
+        lead_email=lead_email,
+        lead_name=lead_name,
+        timezone=tz,
+        duration_minutes=settings.CALENDAR_DEFAULT_DURATION_MINUTES,
+    )
+    executor = BookingToolExecutor(
+        calendar_svc=CalendarService(), booking_memory=BookingMemory()
+    )
+    today_local = datetime.now(ZoneInfo(tz)).date()
+    return BookingUserData(executor=executor, ctx=booking_ctx), tz, today_local, used_default
+
+
+async def entrypoint(ctx: JobContext) -> None:
+    await ctx.connect()
+    userdata, tz, today_local, used_default = _build_userdata(ctx)
+
+    turn_handling: TurnHandlingOptions = {
+        "interruption": {
+            "min_duration": INTERRUPTION_MIN_DURATION,
+            "min_words": INTERRUPTION_MIN_WORDS,
+        },
+    }
+    if USE_MODEL_TURN_DETECTOR:
+        turn_handling["turn_detection"] = inference.TurnDetector()
+
+    session = AgentSession(
+        userdata=userdata,
+        vad=inference.VAD(
+            model="silero",
+            activation_threshold=VAD_ACTIVATION_THRESHOLD,
+            min_speech_duration=VAD_MIN_SPEECH_DURATION,
+        ),
+        stt=deepgram.STT(model=DEEPGRAM_MODEL, language="en", api_key=_require("DEEPGRAM_API_KEY")),
+        llm=openai.LLM(model=OPENAI_MODEL, api_key=_require("OPENAI_API_KEY")),
+        tts=elevenlabs.TTS(
+            voice_id=ELEVEN_VOICE_ID, model=ELEVEN_MODEL, api_key=_require("ELEVENLABS_API_KEY")
+        ),
+        turn_handling=turn_handling,
+    )
+
+    agent = Agent(
+        instructions=_instructions(tz=tz, today=today_local, confirm_tz=used_default),
+        tools=[check_availability, book_meeting, end_call],
+    )
+
+    await session.start(
+        agent=agent,
+        room=ctx.room,
+        room_input_options=RoomInputOptions(
+            noise_cancellation=noise_cancellation.BVCTelephony()
+        ),
+    )
+    await session.generate_reply(
+        instructions="Greet the caller warmly as Sarah and offer to set up a quick discovery call."
+    )
+
+
+if __name__ == "__main__":
+    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
