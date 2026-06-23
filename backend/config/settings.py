@@ -145,6 +145,11 @@ class Settings(BaseSettings):
     LLM_BOOKING_TOOLS_ENABLED: bool = False
     # Max tool round-trips per turn before forcing a text reply (safety cap).
     LLM_BOOKING_MAX_TOOL_ROUNDS: int = 3
+    # ADR 0002 / Phase 4: route a dialed call to the separate LiveKit Agents worker
+    # (dispatched by name) instead of spawning the in-process agent. OFF by default —
+    # the embedded agent stays the default until the worker is validated on live calls.
+    LIVEKIT_AGENT_WORKER_ENABLED: bool = False
+    LIVEKIT_AGENT_NAME: str = "aifficient-booking"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     OPENAI_EMBEDDING_BATCH_SIZE: int = 64
     # Application-level retries on top of the OpenAI SDK (which is set to 0).

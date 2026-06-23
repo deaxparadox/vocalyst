@@ -107,6 +107,28 @@ class LiveKitService:
                 log.info("livekit.client.closed")
 
     # ------------------------------------------------------------------
+    # Agent dispatch (ADR 0002 / Phase 4)
+    # ------------------------------------------------------------------
+
+    async def dispatch_agent(
+        self, *, agent_name: str, room: str, metadata: str = ""
+    ) -> None:
+        """Explicitly dispatch a named LiveKit Agents worker into ``room``.
+
+        Used by the telephony path to route a dialed call to the separate agent
+        worker instead of the in-process agent. ``metadata`` is an opaque string
+        (we pass JSON) delivered to the worker as ``ctx.job.metadata``.
+        """
+
+        client = await self._get_client()
+        await client.agent_dispatch.create_dispatch(
+            lkapi.CreateAgentDispatchRequest(
+                agent_name=agent_name, room=room, metadata=metadata
+            )
+        )
+        log.info("livekit.agent_dispatch.created", room=room, agent_name=agent_name)
+
+    # ------------------------------------------------------------------
     # Rooms
     # ------------------------------------------------------------------
 
