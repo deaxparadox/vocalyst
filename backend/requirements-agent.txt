@@ -12,7 +12,8 @@ livekit-agents==1.6.3
 livekit-plugins-deepgram==1.6.3
 livekit-plugins-openai==1.6.3
 livekit-plugins-elevenlabs==1.6.3
-livekit-plugins-silero==1.6.3
+# NOTE: livekit-plugins-silero is DEPRECATED (removed in v2.0) — AgentSession now
+# bundles Silero VAD by default, so we use the bundled VAD (no explicit vad= plugin).
 livekit-plugins-turn-detector==1.6.3
 livekit-plugins-noise-cancellation==0.2.5
 

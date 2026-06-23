@@ -65,7 +65,8 @@ AgentServer / JobContext  (replaces telephony agent_runner's rtc client)
     stt = deepgram.STT(model="nova-3", ...),
     llm = openai.LLM(model="gpt-4o"),
     tts = elevenlabs.TTS(voice=...),
-    vad = silero.VAD.load(),
+    # VAD: use the BUNDLED Silero (livekit-plugins-silero is deprecated/removed in v2.0).
+    # AgentSession defaults to it — no explicit vad= needed.
     turn_handling = TurnHandlingOptions(turn_detection=<MultilingualModel | "stt">),  # DECISION §6
   )
   Agent(instructions=<persona+playbook>, tools=[check_availability, book_meeting, end_call])
