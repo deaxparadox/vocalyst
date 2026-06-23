@@ -264,7 +264,8 @@ async def entrypoint(ctx: JobContext) -> None:
 
     # Bridge to the dashboards: create the AICall row this call writes to (the
     # embedded path does this in AIService.start_call; the worker must too).
-    playbook_id = meta.get("playbook_id")
+    # TEST_PLAYBOOK_ID lets `console` mode simulate a dispatched playbook locally.
+    playbook_id = meta.get("playbook_id") or os.environ.get("TEST_PLAYBOOK_ID")
     try:
         await userdata.ai_service.start_call(
             call_id=userdata.call_id,
