@@ -53,6 +53,10 @@ from livekit.agents import (  # noqa: E402
 from livekit.plugins import deepgram, elevenlabs, noise_cancellation, openai  # noqa: E402
 
 # Backend shared modules (openai-free) — safe now that env is loaded.
+# Import the full model registry so SQLAlchemy can resolve cross-table foreign
+# keys (e.g. calendar_integrations.organization_id -> organizations.id) when it
+# flushes — the backend does this at startup; the agent must too.
+import database.models  # noqa: E402,F401
 from config.settings import settings  # noqa: E402
 from modules.ai.booking_state import BookingMemory  # noqa: E402
 from modules.ai.booking_tools import (  # noqa: E402
