@@ -40,6 +40,18 @@ to inherit the validated `BookingToolExecutor` + `compliance.py` + tool loop)
   *Note:* cloud adaptive-interruption can time out over a laptop link (408) and falls back to
   VAD — re-check on the server.
 
+- **Phase 4a (dispatch):** ✅ **validated on REAL PSTN calls** (2026-06-23). Backend
+  `create_dispatch` → worker registered (`aifficient-booking`) → joined real SIP calls →
+  interruptible conversation, off-script Q&A, and correct timezone-accurate bookings
+  (`MEETING_BOOKED` + Google Calendar event + Meet link + email). Embedded path untouched
+  (flag OFF default). Notes: call-page dialer sends no lead email → `no_email` decline is
+  expected; a fast hang-up shows `entrypoint did not exit in time` (lifecycle polish, 4c).
+- **Phase 4b (dashboard bridge):** built (pending real-call validation) — worker creates the
+  AICall row, bridges turns to transcript rows, sets `meeting_status=booked`, and finalizes a
+  summary on shutdown.
+- **Phase 4c (next):** playbook voice/persona application from dispatch `playbook_id`;
+  `RoomInputOptions`→`RoomOptions` deprecation; clean entrypoint exit on disconnect; DNC outcome.
+
 ## 1. Goal & non-goals
 
 **Goal:** replace the hand-rolled `rtc` real-time layer with `AgentSession`, gaining **native
