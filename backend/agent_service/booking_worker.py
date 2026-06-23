@@ -17,9 +17,11 @@ email so book_meeting can complete:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -67,6 +69,9 @@ from modules.ai.booking_tools import (  # noqa: E402
     resolve_booking_timezone,
 )
 from modules.ai.compliance import detect_compliance_event  # noqa: E402
+from modules.ai.memory import ConversationMemory  # noqa: E402
+from modules.ai.openai_client import OpenAIClient  # noqa: E402
+from modules.ai.service import AIService  # noqa: E402
 from modules.calendar.service import CalendarService  # noqa: E402
 
 log = get_logger("agent.booking")
@@ -97,10 +102,14 @@ def _require(name: str) -> str:
 
 @dataclass
 class BookingUserData:
-    """Per-call booking context + executor, stored on the AgentSession."""
+    """Per-call booking context + executor + persistence, on the AgentSession."""
 
     executor: BookingToolExecutor
     ctx: BookingToolContext
+    ai_service: AIService
+    memory: ConversationMemory
+    call_id: str
+    organization_id: uuid.UUID
 
 
 # --- Tools: thin wrappers over the validated executor (ground truth) --------
@@ -125,6 +134,13 @@ async def book_meeting(ctx: RunContext, start_iso: str) -> dict:
     only what this returns — never claim a booking it did not confirm."""
     ud: BookingUserData = ctx.userdata
     outcome = await ud.executor.run("book_meeting", {"start_iso": start_iso}, ud.ctx)
+    if outcome.meeting_booked:
+        # Record on the call so dashboards/summaries show it (read by finalize_call).
+        try:
+            await ud.memory.set_meta(ud.call_id, {"meeting_status": "booked"})
+            await ud.ai_service.mark_call_booking_complete(ud.call_id)
+        except Exception:  # noqa: BLE001 — never fail the booking on a status write
+            log.exception("agent.meeting_status_persist_failed", call_id=ud.call_id)
     return outcome.payload
 
 
@@ -182,7 +198,7 @@ def _instructions(*, tz: str, today, confirm_tz: bool) -> str:
     return " ".join(lines)
 
 
-def _build_userdata(ctx: JobContext) -> tuple[BookingUserData, str, object, bool]:
+def _build_userdata(ctx: JobContext) -> tuple[BookingUserData, str, object, bool, dict]:
     """Resolve booking context from job metadata (real call) or TEST_* env (console)."""
     meta: dict = {}
     raw = getattr(ctx.job, "metadata", None) if ctx.job else None
@@ -205,11 +221,11 @@ def _build_userdata(ctx: JobContext) -> tuple[BookingUserData, str, object, bool
         campaign_tz=meta.get("campaign_timezone"),
         default_tz=settings.BUSINESS_DEFAULT_TIMEZONE,
     )
-    import uuid as _uuid
-
+    org_uuid = uuid.UUID(str(org_id))
+    call_id = ctx.room.name
     booking_ctx = BookingToolContext(
-        call_id=ctx.room.name,
-        org_id=_uuid.UUID(str(org_id)),
+        call_id=call_id,
+        org_id=org_uuid,
         lead_email=lead_email,
         lead_name=lead_name,
         timezone=tz,
@@ -218,13 +234,74 @@ def _build_userdata(ctx: JobContext) -> tuple[BookingUserData, str, object, bool
     executor = BookingToolExecutor(
         calendar_svc=CalendarService(), booking_memory=BookingMemory()
     )
+    memory = ConversationMemory()
+    ai_service = AIService(openai=OpenAIClient(), memory=memory)
+    userdata = BookingUserData(
+        executor=executor,
+        ctx=booking_ctx,
+        ai_service=ai_service,
+        memory=memory,
+        call_id=call_id,
+        organization_id=org_uuid,
+    )
     today_local = datetime.now(ZoneInfo(tz)).date()
-    return BookingUserData(executor=executor, ctx=booking_ctx), tz, today_local, used_default
+    return userdata, tz, today_local, used_default, meta
 
 
 async def entrypoint(ctx: JobContext) -> None:
     await ctx.connect()
-    userdata, tz, today_local, used_default = _build_userdata(ctx)
+    userdata, tz, today_local, used_default, meta = _build_userdata(ctx)
+
+    # Bridge to the dashboards: create the AICall row this call writes to (the
+    # embedded path does this in AIService.start_call; the worker must too).
+    playbook_id = meta.get("playbook_id")
+    try:
+        await userdata.ai_service.start_call(
+            call_id=userdata.call_id,
+            persona=meta.get("persona"),
+            framework=meta.get("framework"),
+            playbook_id=uuid.UUID(playbook_id) if playbook_id else None,
+            organization_id=userdata.organization_id,
+            extra_context=meta,
+        )
+    except Exception:  # noqa: BLE001 — don't abort the call if the row write fails
+        log.exception("agent.start_call_failed", call_id=userdata.call_id)
+
+    # Persist each user/assistant turn (paired) to memory + transcript rows so the
+    # call transcript + summary appear in the dashboards.
+    _pending_user = {"text": ""}
+
+    def _on_item(ev) -> None:
+        item = ev.item
+        text = (getattr(item, "text_content", None) or "")
+        role = getattr(item, "role", None)
+        if role == "user":
+            _pending_user["text"] = text
+        elif role == "assistant" and text:
+            user_text = _pending_user["text"]
+            _pending_user["text"] = ""
+            asyncio.create_task(
+                userdata.ai_service.record_handler_turn(
+                    call_id=userdata.call_id,
+                    user_text=user_text,
+                    assistant_text=text,
+                    organization_id=userdata.organization_id,
+                    source="agent",
+                )
+            )
+
+    async def _finalize() -> None:
+        try:
+            await userdata.ai_service.finalize_call(
+                call_id=userdata.call_id,
+                organization_id=userdata.organization_id,
+                summarise=True,
+                clear_memory=False,
+            )
+        except Exception:  # noqa: BLE001
+            log.exception("agent.finalize_failed", call_id=userdata.call_id)
+
+    ctx.add_shutdown_callback(_finalize)
 
     turn_handling: TurnHandlingOptions = {
         "interruption": {
@@ -249,6 +326,7 @@ async def entrypoint(ctx: JobContext) -> None:
         ),
         turn_handling=turn_handling,
     )
+    session.on("conversation_item_added", _on_item)
 
     agent = BookingAgent(
         instructions=_instructions(tz=tz, today=today_local, confirm_tz=used_default),
