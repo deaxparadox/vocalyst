@@ -23,6 +23,20 @@ to inherit the validated `BookingToolExecutor` + `compliance.py` + tool loop)
   deps — mainly a compatible `pydantic` 2.x, `sqlalchemy`, `redis`, `google-api-python-client`,
   `structlog`) resolve cleanly?* Much smaller than reconciling the whole backend tree.
 
+## 0a. Validation log
+- **Phase 1 (deps):** ✅ `requirements-agent.txt` clean-room resolved + installed on Py 3.13.11;
+  all shared modules import under `venv/alex-agent`. Backend untouched.
+- **Phase 2 (spike):** ✅ live `console` run — native turn detection (turn-detector-v1) + VAD +
+  interruption + AEC validated; interruption sensitivity tuned (VAD activation 0.3).
+- **Phase 3 (booking):** ✅ **end-to-end booking proved** (console, real calendar, 2026-06-23):
+  `check_availability` → real slots (correct date/tz) → `book_meeting` → real Google Calendar
+  event + Meet link + confirmation email → agent confirmed "9:00 AM, June 24". Reused
+  `BookingToolExecutor` unchanged. Fixes en route: forwarded server DB; synced
+  `GOOGLE_CLIENT_SECRET`; imported full model registry for FK resolution.
+  *Remaining in Phase 3:* compliance/opt-out hook; meeting_status + transcript bridge.
+  *Note:* cloud adaptive-interruption can time out over a laptop link (408) and falls back to
+  VAD — re-check on the server.
+
 ## 1. Goal & non-goals
 
 **Goal:** replace the hand-rolled `rtc` real-time layer with `AgentSession`, gaining **native
