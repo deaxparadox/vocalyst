@@ -33,7 +33,10 @@ to inherit the validated `BookingToolExecutor` + `compliance.py` + tool loop)
   event + Meet link + confirmation email → agent confirmed "9:00 AM, June 24". Reused
   `BookingToolExecutor` unchanged. Fixes en route: forwarded server DB; synced
   `GOOGLE_CLIENT_SECRET`; imported full model registry for FK resolution.
-  *Remaining in Phase 3:* compliance/opt-out hook; meeting_status + transcript bridge.
+- **Phase 3 opt-out:** ✅ validated in console (2026-06-23) — "take me off your list" →
+  deterministic DNC line + hangup, no LLM reply (`agent.compliance.opt_out`).
+  *Remaining (folded into Phase 4, needs a real call to test):* meeting_status + transcript
+  bridge to the AICall row; DNC campaign-outcome suppression.
   *Note:* cloud adaptive-interruption can time out over a laptop link (408) and falls back to
   VAD — re-check on the server.
 
