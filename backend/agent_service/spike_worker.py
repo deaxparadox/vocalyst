@@ -47,6 +47,17 @@ load_dotenv(_BACKEND_ENV)
 # back to the bundled Silero VAD's own turn detection (still real interruption).
 USE_MODEL_TURN_DETECTOR = True
 
+# --- Interruption sensitivity (tune by ear) -------------------------------
+# VAD activation threshold: how loud speech must be to register (silero default
+# ~0.5). LOWER = more sensitive (interrupt with a quieter voice). Too low risks
+# background noise triggering false interruptions.
+VAD_ACTIVATION_THRESHOLD = 0.3
+VAD_MIN_SPEECH_DURATION = 0.05  # seconds of speech before it counts
+# How long/much the user must speak before it interrupts the agent (defaults are
+# higher); lower = the agent yields faster.
+INTERRUPTION_MIN_DURATION = 0.3  # seconds
+INTERRUPTION_MIN_WORDS = 0  # 0 = any detected speech can interrupt
+
 # Defaults mirror the current playbook so the spike sounds like the live agent.
 ELEVEN_VOICE_ID = "exsUS4vynmxd379XN4yO"  # "Bella"
 ELEVEN_MODEL = "eleven_turbo_v2_5"
@@ -80,13 +91,24 @@ async def entrypoint(ctx: JobContext) -> None:
 
     # Non-deprecated turn config (the bare turn_detection=/allow_interruptions= args
     # are deprecated in 1.6 → use turn_handling). Interruptions are on by default;
-    # bundled Silero VAD is the default (no explicit vad=). Add the native
-    # model-based turn detector on top when enabled.
-    turn_handling: TurnHandlingOptions = {}
+    # we tune their sensitivity here. Add the native model-based turn detector on top.
+    turn_handling: TurnHandlingOptions = {
+        "interruption": {
+            "min_duration": INTERRUPTION_MIN_DURATION,
+            "min_words": INTERRUPTION_MIN_WORDS,
+        },
+    }
     if USE_MODEL_TURN_DETECTOR:
         turn_handling["turn_detection"] = inference.TurnDetector()
 
     session = AgentSession(
+        # Explicit, more-sensitive Silero VAD so a normal speaking voice interrupts
+        # (the default threshold needed a raised voice).
+        vad=inference.VAD(
+            model="silero",
+            activation_threshold=VAD_ACTIVATION_THRESHOLD,
+            min_speech_duration=VAD_MIN_SPEECH_DURATION,
+        ),
         stt=deepgram.STT(
             model=DEEPGRAM_MODEL, language="en", api_key=_require("DEEPGRAM_API_KEY")
         ),
