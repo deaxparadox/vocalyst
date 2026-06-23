@@ -44,6 +44,7 @@ from livekit.agents import (  # noqa: E402
     JobContext,
     RoomInputOptions,
     RunContext,
+    StopResponse,
     TurnHandlingOptions,
     WorkerOptions,
     cli,
@@ -57,6 +58,7 @@ from livekit.plugins import deepgram, elevenlabs, noise_cancellation, openai  # 
 # keys (e.g. calendar_integrations.organization_id -> organizations.id) when it
 # flushes — the backend does this at startup; the agent must too.
 import database.models  # noqa: E402,F401
+from common.logging import get_logger  # noqa: E402
 from config.settings import settings  # noqa: E402
 from modules.ai.booking_state import BookingMemory  # noqa: E402
 from modules.ai.booking_tools import (  # noqa: E402
@@ -64,7 +66,15 @@ from modules.ai.booking_tools import (  # noqa: E402
     BookingToolExecutor,
     resolve_booking_timezone,
 )
+from modules.ai.compliance import detect_compliance_event  # noqa: E402
 from modules.calendar.service import CalendarService  # noqa: E402
+
+log = get_logger("agent.booking")
+
+_OPT_OUT_REPLY = (
+    "Understood — I'll take you off our list and you won't get further calls. "
+    "Sorry for the interruption, and have a good day."
+)
 
 # --- Provider + sensitivity config (shared with the Phase-2 spike) ---------
 USE_MODEL_TURN_DETECTOR = True
@@ -122,6 +132,36 @@ async def book_meeting(ctx: RunContext, start_iso: str) -> dict:
 async def end_call(ctx: RunContext, reason: str = "") -> dict:
     """End the call politely once scheduling is done or the prospect opts out."""
     return {"ok": True}
+
+
+class BookingAgent(Agent):
+    """Agent with the booking tools + a deterministic compliance tripwire."""
+
+    def __init__(self, instructions: str) -> None:
+        super().__init__(
+            instructions=instructions,
+            tools=[check_availability, book_meeting, end_call],
+        )
+
+    async def on_user_turn_completed(self, turn_ctx, new_message) -> None:
+        # Deterministic opt-out/DNC tripwire BEFORE the LLM responds (ADR 0001).
+        text = (new_message.text_content or "")
+        event = detect_compliance_event(text)
+        if event is not None and event.kind == "opt_out":
+            log.info("agent.compliance.opt_out", text=text[:120])
+            # TODO(Phase 3 tail): also record campaign outcome "opted_out" (DNC) so
+            # the dialer suppresses future calls — no lead-level suppress API today.
+            speech = self.session.say(_OPT_OUT_REPLY, allow_interruptions=False)
+            try:
+                await speech.wait_for_playout()
+            except Exception:  # noqa: BLE001 — never block the hang-up on playout
+                pass
+            await self.session.aclose()
+            raise StopResponse()  # cancel the normal LLM reply for this turn
+        if event is not None:
+            # abuse / injection: log; the system prompt already instructs the agent
+            # to de-escalate / stay in role (defense-in-depth).
+            log.info("agent.compliance.flagged", kind=event.kind, text=text[:120])
 
 
 def _instructions(*, tz: str, today, confirm_tz: bool) -> str:
@@ -210,9 +250,8 @@ async def entrypoint(ctx: JobContext) -> None:
         turn_handling=turn_handling,
     )
 
-    agent = Agent(
+    agent = BookingAgent(
         instructions=_instructions(tz=tz, today=today_local, confirm_tz=used_default),
-        tools=[check_availability, book_meeting, end_call],
     )
 
     await session.start(
