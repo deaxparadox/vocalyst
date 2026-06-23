@@ -1,0 +1,33 @@
+# Agent service (LiveKit Agents) — runs as a SEPARATE worker with its OWN venv,
+# isolated from backend/requirements.txt so the livekit-agents dependency tree
+# (openai 2.x, numpy, protobuf 6, transformers, onnxruntime) never touches the
+# backend's pins. See docs/adr/0002-adopt-livekit-agents-framework.md and
+# docs/specs/livekit-agents-migration-spec.md.
+#
+# Install into a dedicated venv (NOT venv/alex-backend):
+#   python -m venv venv/alex-agent && venv/alex-agent/bin/python -m pip install -r backend/requirements-agent.txt
+
+# --- LiveKit Agents framework + plugins (resolved on Python 3.13.11, 2026-06-23) ---
+livekit-agents==1.6.3
+livekit-plugins-deepgram==1.6.3
+livekit-plugins-openai==1.6.3
+livekit-plugins-elevenlabs==1.6.3
+livekit-plugins-silero==1.6.3
+livekit-plugins-turn-detector==1.6.3
+livekit-plugins-noise-cancellation==0.2.5
+
+# --- Shared backend modules the agent imports (openai-free): calendar, booking
+#     executor, compliance, settings, models. Pinned to match backend/requirements.txt
+#     so behavior is identical across the two services. ---
+pydantic==2.12.5
+pydantic-settings==2.14.1
+SQLAlchemy==2.0.50
+psycopg2-binary>=2.9,<3
+redis==7.4.0
+google-api-python-client>=2.100,<3
+google-auth>=2.23,<3
+google-auth-httplib2>=0.2,<1
+google-auth-oauthlib>=1.1,<2
+structlog==25.5.0
+cryptography==48.0.0
+httpx>=0.28,<1
