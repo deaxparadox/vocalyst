@@ -119,6 +119,40 @@ AgentServer / JobContext  (replaces telephony agent_runner's rtc client)
 6. **Cutover:** make Agents the default; remove the hand-rolled `rtc` path (and ADR-0001
    Increment 3 old-path removal folds in here).
 
+## 4a. Phase 4 design (grounded 2026-06-23)
+
+Verified facts:
+- The AICall row is created **inside** the embedded runner (`CallAgentRunner._run` →
+  `AIService.start_call`). Dispatching the worker *instead* of the runner means the backend
+  must create that row first, or the bridge has nothing to write to.
+- Insertion point: `modules/telephony/service.py` `initiate_outbound` step 3 (~line 384, the
+  `CallAgentRunner(...)` + `registry.register`).
+- Dispatch API (livekit-api 1.1.0, present in both venvs):
+  `LiveKitAPI(url, key, secret).agent_dispatch.create_dispatch(CreateAgentDispatchRequest(
+  agent_name="aifficient-booking", room=<room>, metadata=<json>))`.
+
+Plan:
+1. **Settings:** `LIVEKIT_AGENT_WORKER_ENABLED: bool = False`, `LIVEKIT_AGENT_NAME = "aifficient-booking"`.
+2. **Flag branch in `initiate_outbound` step 3:**
+   - flag OFF → existing embedded `CallAgentRunner` (unchanged default).
+   - flag ON → (a) create the AICall row (`AIService.start_call(call_id=room, persona, framework,
+     organization_id, extra_context=_build_agent_context(...))`); (b) `create_dispatch` to the worker
+     with metadata = JSON of `{org_id, lead_email, lead_name, timezone, campaign_timezone,
+     meeting_duration_minutes, ...}` (matches the worker's `_build_userdata`).
+3. **Worker bridge:** subscribe to AgentSession `conversation_item_added`; persist user/assistant
+   turns to `ConversationMemory` + AICall transcript rows keyed by `call_id = room`; on a
+   `book_meeting` success set `meeting_status=booked` (set_meta). On session end, write the summary.
+   (Reuse the backend's persistence helpers; the worker already imports the shared modules.)
+4. **Lifecycle:** flag-ON path skips the in-process runner/registry; the worker owns its session
+   lifecycle. Keep the existing telephony webhook reconciliation (the call row still exists). Map:
+   hangup (worker `end_call`/`aclose` → room close → reconcile), retry/AMD/voicemail (still backend-side).
+5. **Deploy** the worker as a pm2 process on the server (explicit dispatch; dormant until the flag).
+6. **Validate** on a staging PSTN call (flag ON for a test org), then flip the default; then ADR-0001
+   Increment 3 (remove the regex/phase machine) folds in.
+
+Risk: production dial path — all behind `LIVEKIT_AGENT_WORKER_ENABLED` (default off); backend code
+changes are validated **on the server** (no local backend venv), via a build → deploy → test-dial loop.
+
 ## 5. Testing
 - Unit: function-tool wrappers (reuse existing executor tests); compliance hook.
 - Integration: AgentSession with mocked plugins → tool calls fire, booking parity.
