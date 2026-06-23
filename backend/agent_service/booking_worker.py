@@ -224,4 +224,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 if __name__ == "__main__":
-    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
+    # agent_name => EXPLICIT dispatch: this worker ONLY joins rooms dispatched to
+    # "aifficient-booking" (or picked by name in the Playground). It will NOT auto-join
+    # production call rooms, so it runs safely alongside the existing embedded agent.
+    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, agent_name="aifficient-booking"))

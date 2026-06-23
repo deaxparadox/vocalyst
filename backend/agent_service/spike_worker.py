@@ -136,4 +136,7 @@ async def entrypoint(ctx: JobContext) -> None:
 
 
 if __name__ == "__main__":
-    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint))
+    # agent_name => EXPLICIT dispatch: this worker ONLY joins rooms dispatched to
+    # "aifficient-spike" (or picked by name in the Playground). It will NOT auto-join
+    # production call rooms, so it is safe to run alongside the existing embedded agent.
+    cli.run_app(WorkerOptions(entrypoint_fnc=entrypoint, agent_name="aifficient-spike"))
