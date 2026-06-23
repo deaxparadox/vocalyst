@@ -71,8 +71,10 @@ from modules.ai.booking_tools import (  # noqa: E402
 from modules.ai.compliance import detect_compliance_event  # noqa: E402
 from modules.ai.memory import ConversationMemory  # noqa: E402
 from modules.ai.openai_client import OpenAIClient  # noqa: E402
+from modules.ai.prompts import render_system_prompt  # noqa: E402
 from modules.ai.service import AIService  # noqa: E402
 from modules.calendar.service import CalendarService  # noqa: E402
+from modules.playbook.runtime import PlaybookRuntimeConfig  # noqa: E402
 
 log = get_logger("agent.booking")
 
@@ -180,10 +182,9 @@ class BookingAgent(Agent):
             log.info("agent.compliance.flagged", kind=event.kind, text=text[:120])
 
 
-def _instructions(*, tz: str, today, confirm_tz: bool) -> str:
+def _booking_tools_block(*, tz: str, today, confirm_tz: bool) -> str:
+    """Scheduling guidance layered on top of the playbook's own system prompt."""
     lines = [
-        "You are Sarah, a friendly, concise SDR for Aifficient. Speak naturally and "
-        "briefly, like a real phone call; let the caller interrupt you. No emojis or symbols.",
         f"TODAY is {today.isoformat()} ({today.strftime('%A')}) in {tz}. Resolve relative "
         "dates (today, tomorrow, 'the 25th') from this date; NEVER use a past year.",
         "To schedule: call check_availability, then book_meeting with the EXACT start_iso it "
@@ -196,6 +197,15 @@ def _instructions(*, tz: str, today, confirm_tz: bool) -> str:
             f"No timezone was provided, so you are assuming {tz} — confirm it verbally before booking."
         )
     return " ".join(lines)
+
+
+def _fallback_instructions(*, tz: str, today, confirm_tz: bool) -> str:
+    """Used only when no playbook is attached to the call."""
+    return (
+        "You are Sarah, a friendly, concise SDR for Aifficient. Speak naturally and briefly, "
+        "like a real phone call; let the caller interrupt you. No emojis or symbols. "
+        + _booking_tools_block(tz=tz, today=today, confirm_tz=confirm_tz)
+    )
 
 
 def _build_userdata(ctx: JobContext) -> tuple[BookingUserData, str, object, bool, dict]:
@@ -303,6 +313,44 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(_finalize)
 
+    # Apply the DISPATCHED playbook (persona/script/voice/opening). start_call wrote
+    # the resolved runtime to Redis meta; reconstruct it here. This is what makes the
+    # agent use the campaign's playbook instead of a generic default.
+    runtime: PlaybookRuntimeConfig | None = None
+    try:
+        meta_after = await userdata.memory.get_meta(userdata.call_id)
+        runtime = PlaybookRuntimeConfig.from_meta(meta_after or {})
+    except Exception:  # noqa: BLE001
+        log.exception("agent.playbook_load_failed", call_id=userdata.call_id)
+
+    booking_block = _booking_tools_block(tz=tz, today=today_local, confirm_tz=used_default)
+    if runtime is not None:
+        instructions = render_system_prompt(
+            playbook=runtime,
+            extra_context={
+                "lead_name": userdata.ctx.lead_name or "there",
+                "workflow_block": booking_block,
+            },
+        )
+        voice_id = (
+            runtime.voice_id
+            if (runtime.voice_provider or "elevenlabs") == "elevenlabs" and runtime.voice_id
+            else ELEVEN_VOICE_ID
+        )
+        opening_line = runtime.opening_line
+        log.info(
+            "agent.playbook_applied",
+            call_id=userdata.call_id,
+            persona=runtime.persona_name,
+            voice_id=voice_id,
+            has_opening=bool(opening_line),
+        )
+    else:
+        instructions = _fallback_instructions(tz=tz, today=today_local, confirm_tz=used_default)
+        voice_id = ELEVEN_VOICE_ID
+        opening_line = None
+        log.warning("agent.no_playbook_using_fallback", call_id=userdata.call_id)
+
     turn_handling: TurnHandlingOptions = {
         "interruption": {
             "min_duration": INTERRUPTION_MIN_DURATION,
@@ -322,15 +370,13 @@ async def entrypoint(ctx: JobContext) -> None:
         stt=deepgram.STT(model=DEEPGRAM_MODEL, language="en", api_key=_require("DEEPGRAM_API_KEY")),
         llm=openai.LLM(model=OPENAI_MODEL, api_key=_require("OPENAI_API_KEY")),
         tts=elevenlabs.TTS(
-            voice_id=ELEVEN_VOICE_ID, model=ELEVEN_MODEL, api_key=_require("ELEVENLABS_API_KEY")
+            voice_id=voice_id, model=ELEVEN_MODEL, api_key=_require("ELEVENLABS_API_KEY")
         ),
         turn_handling=turn_handling,
     )
     session.on("conversation_item_added", _on_item)
 
-    agent = BookingAgent(
-        instructions=_instructions(tz=tz, today=today_local, confirm_tz=used_default),
-    )
+    agent = BookingAgent(instructions=instructions)
 
     await session.start(
         agent=agent,
@@ -339,9 +385,13 @@ async def entrypoint(ctx: JobContext) -> None:
             noise_cancellation=noise_cancellation.BVCTelephony()
         ),
     )
-    await session.generate_reply(
-        instructions="Greet the caller warmly as Sarah and offer to set up a quick discovery call."
-    )
+    if opening_line:
+        # Speak the playbook's configured opening line verbatim.
+        session.say(opening_line)
+    else:
+        await session.generate_reply(
+            instructions="Greet the caller warmly and offer to set up a quick discovery call."
+        )
 
 
 if __name__ == "__main__":
