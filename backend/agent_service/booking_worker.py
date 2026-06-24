@@ -53,6 +53,7 @@ from livekit.agents import (  # noqa: E402
     function_tool,
     inference,
 )
+from livekit.agents.worker import ServerEnvOption
 from livekit.plugins import deepgram, elevenlabs, noise_cancellation, openai  # noqa: E402
 
 # Backend shared modules (openai-free) — safe now that env is loaded.
@@ -89,10 +90,6 @@ VAD_ACTIVATION_THRESHOLD = 0.3
 VAD_MIN_SPEECH_DURATION = 0.05
 INTERRUPTION_MIN_DURATION = 0.3
 INTERRUPTION_MIN_WORDS = 0
-# Wait this long after the session starts before the opening line, so the PSTN/SIP
-# audio path is ready and the greeting isn't clipped ("starts mid-sentence"). The
-# old embedded agent used ~0.7s; SIP setup can need a touch more.
-OPENING_DELAY_SECONDS = 1.5
 ELEVEN_VOICE_ID = "exsUS4vynmxd379XN4yO"
 ELEVEN_MODEL = "eleven_turbo_v2_5"
 DEEPGRAM_MODEL = "nova-3"
@@ -392,8 +389,9 @@ async def entrypoint(ctx: JobContext) -> None:
             noise_cancellation=noise_cancellation.BVCTelephony()
         ),
     )
-    # Let the SIP audio path settle so the opening isn't clipped mid-sentence.
-    await asyncio.sleep(OPENING_DELAY_SECONDS)
+    # Let the SIP audio path settle so the opening isn't clipped mid-sentence
+    # (configurable via PHONE_OPENING_DELAY_SECONDS).
+    await asyncio.sleep(settings.PHONE_OPENING_DELAY_SECONDS)
     if opening_line:
         # Speak the playbook's configured opening line verbatim.
         session.say(opening_line)
@@ -409,10 +407,13 @@ if __name__ == "__main__":
     # production call rooms, so it runs safely alongside the existing embedded agent.
     # num_idle_processes keeps a warmed job process ready so the first turns aren't
     # slowed by a cold process spawn ("no warmed process available for job").
+    
     cli.run_app(
         WorkerOptions(
             entrypoint_fnc=entrypoint,
             agent_name="aifficient-booking",
-            num_idle_processes=1,
+            num_idle_processes=ServerEnvOption(
+                dev_default=0, prod_default=settings.LIVEKIT_PROD_DEFAULT_PROCESSES
+            )
         )
     )

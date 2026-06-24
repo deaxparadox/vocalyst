@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     LIVEKIT_TOKEN_TTL_MINUTES: int = 60
     LIVEKIT_DEFAULT_EMPTY_TIMEOUT: int = 300
     LIVEKIT_DEFAULT_MAX_PARTICIPANTS: int = 20
+    LIVEKIT_PROD_DEFAULT_PROCESSES: int = 4
 
     # ElevenLabs TTS
     ELEVENLABS_API_KEY: str = ""
