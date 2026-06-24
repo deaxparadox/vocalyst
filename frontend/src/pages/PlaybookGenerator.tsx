@@ -106,7 +106,7 @@ export default function PlaybookGenerator() {
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<FormValues>({
-    defaultValues: { framework: "BANT", persona_name: "outbound_sdr" },
+    defaultValues: { framework: "BANT", persona_name: "outbound_sdr", agent_name: "" },
   });
 
   const [error, setError] = useState("");
