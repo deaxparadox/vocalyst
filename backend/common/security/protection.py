@@ -45,6 +45,9 @@ _AUTH_PATHS = (
 _AI_INFERENCE_PATHS = (
     "/api/v1/ai/generate",
     "/api/v1/ai/converse",
+    # Public, unauthenticated playbook draft generator — Firecrawl + OpenAI per
+    # call, so it shares the narrow AI budget (keyed by IP for anon callers).
+    "/api/v1/playbooks/generate",
 )
 
 # Real telephony origination — real Twilio cost + call volume impact.

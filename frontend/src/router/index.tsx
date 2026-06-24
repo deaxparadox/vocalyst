@@ -21,6 +21,7 @@ import { Link } from "react-router-dom";
 import WorkflowBuilder from "@/pages/workflows/WorkflowBuilder";
 import CampaignMonitor from "@/pages/campaigns/CampaignMonitor";
 import Recordings from "@/pages/Recordings";
+import PlaybookGenerator from "@/pages/PlaybookGenerator";
 
 
 function NotFound() {
@@ -69,6 +70,13 @@ export const router =
     {
       path: "/reset-password",
       element: <ResetPassword />,
+    },
+
+    // Hidden, public (no-auth) tool — not linked in any nav. Share the URL
+    // directly with prospects to draft a playbook from their website.
+    {
+      path: "/playbook-generator",
+      element: <PlaybookGenerator />,
     },
     {
       path: "/dashboard",
