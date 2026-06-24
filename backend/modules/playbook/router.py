@@ -12,8 +12,10 @@ from common.security.roles import Role
 from database.dependencies import get_db
 from modules.auth.tenant import get_current_tenant
 from modules.playbook.exceptions import PlaybookError
+from modules.playbook.generator import generate_playbook_draft
 from modules.playbook.schema import (
     CreatePlaybookInput,
+    GeneratePlaybookInput,
     PlaybookDetail,
     PlaybookListResponse,
     PlaybookPromptPreview,
@@ -66,6 +68,27 @@ def create_playbook(
     try:
         return PlaybookService.create(
             db, _org_id(tenant), _user_id(tenant), data
+        )
+    except PlaybookError as exc:
+        raise _to_http(exc) from exc
+
+
+@router.post("/generate", response_model=CreatePlaybookInput)
+async def generate_playbook(data: GeneratePlaybookInput):
+    """Generate an UNSAVED playbook draft from a website + brief.
+
+    Public (no auth) by product decision so prospects can try it without an
+    account. Nothing is persisted — the caller copies the draft into the UI and
+    saves it there. Rate-limited via the narrow "ai" bucket (see
+    common/security/protection.py) to cap Firecrawl + OpenAI cost amplification.
+    """
+    try:
+        return await generate_playbook_draft(
+            url=data.url,
+            brief=data.brief,
+            framework=data.framework,
+            persona=data.persona_name,
+            agent_name=data.agent_name,
         )
     except PlaybookError as exc:
         raise _to_http(exc) from exc

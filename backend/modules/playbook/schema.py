@@ -199,6 +199,27 @@ class CreatePlaybookInput(BaseModel):
         return _validate_voice_gender(v)
 
 
+class GeneratePlaybookInput(BaseModel):
+    """Inputs for the public draft generator (``POST /playbooks/generate``).
+
+    Produces an unsaved :class:`CreatePlaybookInput` draft; nothing persists.
+    """
+
+    url: str = Field(min_length=4, max_length=2000)
+    brief: str = Field(min_length=1, max_length=2000)
+    framework: PlaybookFramework = "BANT"
+    persona_name: str = Field(default="outbound_sdr", max_length=64)
+    agent_name: str | None = Field(default=None, max_length=50)
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not (v.startswith("http://") or v.startswith("https://")):
+            raise ValueError("url must start with http:// or https://")
+        return v
+
+
 class UpdatePlaybookInput(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)

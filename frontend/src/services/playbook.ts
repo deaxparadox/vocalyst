@@ -186,6 +186,28 @@ export async function createPlaybook(data: CreatePlaybookInput): Promise<Playboo
   return res.data;
 }
 
+export type GeneratePlaybookInput = {
+  url: string;
+  brief: string;
+  framework?: PlaybookFramework;
+  persona_name?: string;
+  agent_name?: string | null;
+};
+
+/**
+ * Public (no-auth) draft generator. Scrapes the site + asks the LLM for a
+ * full playbook draft and returns it UNSAVED. Slow (~20-40s: Firecrawl + LLM),
+ * so we use a generous timeout. The caller copies the draft into the UI.
+ */
+export async function generatePlaybook(
+  data: GeneratePlaybookInput
+): Promise<CreatePlaybookInput> {
+  const res = await api.post<CreatePlaybookInput>("/playbooks/generate", data, {
+    timeout: 120_000,
+  });
+  return res.data;
+}
+
 export async function updatePlaybook(
   id: string,
   data: UpdatePlaybookInput
