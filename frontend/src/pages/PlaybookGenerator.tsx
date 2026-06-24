@@ -183,7 +183,7 @@ export default function PlaybookGenerator() {
             )}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="text-[12px] text-white/55 mb-1.5 block">Framework</label>
               <select {...register("framework")} className={inputCls}>
@@ -206,7 +206,7 @@ export default function PlaybookGenerator() {
                 className={inputCls}
               />
             </div>
-          </div>
+          </div> */}
 
           <button
             type="submit"
