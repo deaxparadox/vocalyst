@@ -20,6 +20,7 @@ Public surface used by the router:
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -394,27 +395,58 @@ class TelephonyService:
                 error=exc.message,
             )
 
-        # 3. Spawn the AI agent runner so it's in the room when
-        #    the PSTN audio arrives. Idempotent.
-        runner = CallAgentRunner(
-            room_name=effective_room,
-            call_id=effective_room,
-            organization_id=organization_id,
-            created_by=created_by,
-            persona=effective_persona,
-            framework=effective_framework,
-            playbook_id=effective_playbook_id,
-            opening_line=effective_opening,
-            voice_id=effective_voice_id,
-            voice_name=effective_voice_name,
-            voice_provider=effective_voice_provider,
-            extra_context=self._build_agent_context(
-                lead_name=lead_name,
-                lead_phone=lead_phone or to_number,
-                extra=extra_context,
-            ),
+        # 3. Put an agent in the room before the PSTN audio arrives.
+        agent_ctx = self._build_agent_context(
+            lead_name=lead_name,
+            lead_phone=lead_phone or to_number,
+            extra=extra_context,
         )
-        await self._registry.register(runner)
+        if settings.LIVEKIT_AGENT_WORKER_ENABLED:
+            # ADR 0002 / Phase 4: dispatch the separate LiveKit Agents worker by name
+            # instead of spawning the in-process runner. The worker creates the AICall
+            # row + handles the conversation. Default OFF — embedded path below is default.
+            dispatch_meta = json.dumps(
+                {
+                    **{
+                        k: v
+                        for k, v in agent_ctx.items()
+                        if isinstance(v, (str, int, float, bool)) or v is None
+                    },
+                    "org_id": str(organization_id),
+                    "persona": effective_persona,
+                    "framework": str(effective_framework),
+                    "playbook_id": (
+                        str(effective_playbook_id) if effective_playbook_id else None
+                    ),
+                }
+            )
+            await self._livekit.dispatch_agent(
+                agent_name=settings.LIVEKIT_AGENT_NAME,
+                room=effective_room,
+                metadata=dispatch_meta,
+            )
+            log.info(
+                "telephony.agent_worker.dispatched",
+                room=effective_room,
+                agent_name=settings.LIVEKIT_AGENT_NAME,
+            )
+        else:
+            # Spawn the in-process AI agent runner. Idempotent.
+            runner = CallAgentRunner(
+                room_name=effective_room,
+                call_id=effective_room,
+                organization_id=organization_id,
+                created_by=created_by,
+                persona=effective_persona,
+                framework=effective_framework,
+                playbook_id=effective_playbook_id,
+                opening_line=effective_opening,
+                voice_id=effective_voice_id,
+                voice_name=effective_voice_name,
+                voice_provider=effective_voice_provider,
+                extra_context=agent_ctx,
+            )
+            await self._registry.register(runner)
         if effective_playbook_id and playbook_runtime is not None:
             log.info(
                 "telephony.CALL_STARTED_WITH_PLAYBOOK",

@@ -77,6 +77,7 @@ class Settings(BaseSettings):
     LIVEKIT_TOKEN_TTL_MINUTES: int = 60
     LIVEKIT_DEFAULT_EMPTY_TIMEOUT: int = 300
     LIVEKIT_DEFAULT_MAX_PARTICIPANTS: int = 20
+    LIVEKIT_PROD_DEFAULT_PROCESSES: int = 4
 
     # ElevenLabs TTS
     ELEVENLABS_API_KEY: str = ""
@@ -136,16 +137,38 @@ class Settings(BaseSettings):
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"
     DEEPGRAM_STT_AGENT_NAME: str = "AI STT Agent"
+    # Drop FINAL transcripts below this Deepgram confidence. Filters
+    # near-garbage (line noise, crosstalk, half-words) before it reaches
+    # GPT and turns into a hallucinated reply. Kept low so genuine quiet or
+    # accented speech is never discarded — only clear noise is dropped.
+    STT_MIN_CONFIDENCE: float = 0.4
 
     # OpenAI / GPT-4o conversation engine
     OPENAI_API_KEY: str = ""
     OPENAI_BASE_URL: str | None = None
     OPENAI_ORG_ID: str | None = None
     OPENAI_MODEL: str = "gpt-4o"
-    OPENAI_TEMPERATURE: float = 0.4
-    OPENAI_MAX_TOKENS: int = 320
+    # Lower temperature = more deterministic, less prone to inventing facts
+    # on a live sales call. 0.3 keeps replies natural without the variance
+    # that drives hallucination at 0.4+.
+    OPENAI_TEMPERATURE: float = 0.3
+    # Per-reply ceiling. Replies are meant to be 1-2 spoken sentences, so
+    # this is a safety cap, not a target — 400 leaves headroom so a slightly
+    # longer reply is never cut off mid-word (which sounds broken on voice).
+    OPENAI_MAX_TOKENS: int = 400
     OPENAI_TIMEOUT_SECONDS: float = 30.0
     OPENAI_MAX_RETRIES: int = 2
+    # ADR 0001: drive booking via LLM tool-calling instead of regex intent +
+    # phase machine. OFF by default — the existing BookingHandler path is the
+    # fallback until the tool path is validated on live calls (see spec §4).
+    LLM_BOOKING_TOOLS_ENABLED: bool = False
+    # Max tool round-trips per turn before forcing a text reply (safety cap).
+    LLM_BOOKING_MAX_TOOL_ROUNDS: int = 3
+    # ADR 0002 / Phase 4: route a dialed call to the separate LiveKit Agents worker
+    # (dispatched by name) instead of spawning the in-process agent. OFF by default —
+    # the embedded agent stays the default until the worker is validated on live calls.
+    LIVEKIT_AGENT_WORKER_ENABLED: bool = False
+    LIVEKIT_AGENT_NAME: str = "aifficient-booking"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     OPENAI_EMBEDDING_BATCH_SIZE: int = 64
     # Application-level retries on top of the OpenAI SDK (which is set to 0).
@@ -168,16 +191,26 @@ class Settings(BaseSettings):
     # barge-in trigger (in addition to SPEECH_STARTED). Improves
     # detection latency on carriers where VAD events are slow.
     BARGE_IN_ON_PARTIAL: bool = True
-    # Minimum characters in a PARTIAL to count as user speech (filters
-    # noise-driven false positives). Effective only when BARGE_IN_ON_PARTIAL.
-    BARGE_IN_PARTIAL_MIN_CHARS: int = 2
-    # Barge-in on PSTN/phone-dialer calls. Enabled so prospects can interrupt
-    # mid-utterance and receive immediate responses. BARGE_IN_PARTIAL_MIN_CHARS
-    # filters noise-driven false positives. Set to False if PSTN echo causes
-    # unwanted interruptions on a specific carrier.
+    # Minimum characters in a PARTIAL to count as a real interruption.
+    # A 2-char threshold treated line noise / echo fragments ("uh", "ok",
+    # stray tokens) as speech and cut the agent off. 15 chars (~3-4 words)
+    # requires genuine intent before we interrupt the agent's own turn.
+    BARGE_IN_PARTIAL_MIN_CHARS: int = 15
+    # Barge-in on PSTN/phone-dialer calls. REQUIRED by the product spec so
+    # prospects can interrupt mid-utterance ("natural conversation"). Safe to
+    # keep on because false triggers are now suppressed upstream by the echo
+    # filter (STT_ECHO_SIMILARITY_THRESHOLD), the confidence floor
+    # (STT_MIN_CONFIDENCE), and BARGE_IN_PARTIAL_MIN_CHARS. Set False only as
+    # an emergency stopgap if a specific carrier still leaks echo.
     PHONE_CALL_BARGE_IN_ENABLED: bool = True
-    # Throttle: don't fire two barge-ins within this window (ms).
-    BARGE_IN_COOLDOWN_MS: int = 250
+    # Throttle: don't fire two barge-ins within this window (ms). Widened from
+    # 250ms so a single speech burst (or its echo tail) can't double-trigger.
+    BARGE_IN_COOLDOWN_MS: int = 500
+    # A transcript whose similarity to a recent agent utterance is >= this is
+    # treated as the agent's own voice echoing back over the line and dropped
+    # (never sent to GPT, never used to trigger barge-in). 0.82 is strict
+    # enough to avoid suppressing a prospect who genuinely echoes a phrase.
+    STT_ECHO_SIMILARITY_THRESHOLD: float = 0.82
     # Number of interruption events to keep per call in Redis (FIFO).
     BARGE_IN_MAX_EVENTS_PER_CALL: int = 200
     # Text the agent speaks after entering RECOVERY because the LLM
@@ -404,6 +437,18 @@ class Settings(BaseSettings):
     CALENDAR_SLOTS_LOOKAHEAD_DAYS: int = 7
     # Redis TTL for cached free-slot responses (seconds).
     CALENDAR_SLOTS_CACHE_TTL_SECONDS: int = 300
+    # Don't offer a slot starting sooner than this many minutes from now. Without
+    # a buffer the system can offer an end-of-day slot that has already passed by
+    # the time the prospect confirms a few seconds later ("that time has already
+    # passed"). Also gives the prospect realistic lead time to join.
+    CALENDAR_MIN_LEAD_MINUTES: int = 30
+
+    # Business timezone used to book a meeting when neither the lead nor the
+    # campaign supplies one. REQUIRED (no default) and must be a valid IANA zone
+    # (e.g. "Asia/Kolkata") — a booking product with no business timezone is a
+    # misconfiguration that must fail at startup, never silently fall back to UTC
+    # (which booked meetings at 5:30 AM). See ADR 0001 / Increment 2 spec §3.4.
+    BUSINESS_DEFAULT_TIMEZONE: str
 
     @property
     def internal_service_token(self) -> str:
@@ -485,6 +530,16 @@ class Settings(BaseSettings):
 
         if not 0.0 <= self.KNOWLEDGE_MIN_SIMILARITY_SCORE <= 1.0:
             raise ValueError("KNOWLEDGE_MIN_SIMILARITY_SCORE must be between 0.0 and 1.0")
+
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+        try:
+            ZoneInfo(self.BUSINESS_DEFAULT_TIMEZONE)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError(
+                "BUSINESS_DEFAULT_TIMEZONE must be a valid IANA timezone "
+                f'(e.g. "Asia/Kolkata"); got {self.BUSINESS_DEFAULT_TIMEZONE!r}'
+            )
 
         return self
 
