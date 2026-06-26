@@ -66,10 +66,14 @@ GENDER_MALE = "male"
 GENDER_FEMALE = "female"
 ALL_GENDERS = frozenset({GENDER_MALE, GENDER_FEMALE})
 
-# Accent vocabulary surfaced in the UI dropdown. Intentionally limited to
-# US and UK to keep voice selection simple and professional.
+# Accent vocabulary surfaced in the UI dropdown. US and UK are the primary
+# supported accents for voice selection and playbook configuration.
 ACCENT_US = "US"
 ACCENT_UK = "UK"
+# AU is used for registry filtering and VOICE_COUNTRY_MAP_JSON routing.
+# Excluded from ALL_ACCENTS (the UI dropdown) until an AU female voice is
+# available — at which point both AU genders can be offered in the UI.
+ACCENT_AU = "AU"
 ALL_ACCENTS = (
     ACCENT_US,
     ACCENT_UK,
@@ -108,70 +112,84 @@ class RegistryVoice:
 # or override this set via ``TTS_VOICE_REGISTRY_JSON`` (see ``_load_overrides``).
 
 _DEFAULT_ELEVENLABS_VOICES: tuple[RegistryVoice, ...] = (
-    # --- Female ---
-    # Verified voice ids from the connected ElevenLabs account. Accents
-    # default to US; adjust here (or via TTS_VOICE_REGISTRY_JSON) if a voice
-    # is actually UK/Australian/etc.
+    # ── US Female ─────────────────────────────────────────────────────────
+    # American-accented female voices verified in the connected account.
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="EXAVITQu4vr4xnSDxMaL",
+        name="Sarah",
+        gender=GENDER_FEMALE,
+        accent=ACCENT_US,
+        description="Mature, reassuring American female voice.",
+    ),
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="cgSgspJ2msm6clMCkdW9",
+        name="Jessica",
+        gender=GENDER_FEMALE,
+        accent=ACCENT_US,
+        description="Warm, friendly American female voice.",
+    ),
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="XrExE9yKIg1WjnnlVkGX",
+        name="Matilda",
+        gender=GENDER_FEMALE,
+        accent=ACCENT_US,
+        description="Professional American female voice.",
+    ),
+    # ── US Male ───────────────────────────────────────────────────────────
+    # American-accented male voices verified in the connected account.
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="SOYHLrjzK2X1ezoPC6cr",
+        name="Arthur",
+        gender=GENDER_MALE,
+        accent=ACCENT_US,
+        description="Confident American male voice.",
+    ),
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="N2lVS1w4EtoT3dr4eOWO",
+        name="Callum",
+        gender=GENDER_MALE,
+        accent=ACCENT_US,
+        description="Husky, distinctive American male voice.",
+    ),
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="nPczCjzI2devNBz1zQrb",
+        name="Brian",
+        gender=GENDER_MALE,
+        accent=ACCENT_US,
+        description="Deep, resonant American male voice.",
+    ),
+    # ── UK Female ─────────────────────────────────────────────────────────
+    # British-accented female voices verified in the connected account.
+    # Charlotte (QrjqRcZWGRzghe6ZPmh2) replaces the previous stale entry.
     RegistryVoice(
         provider=VOICE_PROVIDER_ELEVENLABS,
         voice_id="lcMyyd2HUfFzxdCaC4Ta",
         name="Rachel",
         gender=GENDER_FEMALE,
-        accent=ACCENT_US,
-        description="Warm, natural female voice.",
+        accent=ACCENT_UK,
+        description="Warm, natural British female voice.",
     ),
     RegistryVoice(
         provider=VOICE_PROVIDER_ELEVENLABS,
         voice_id="exsUS4vynmxd379XN4yO",
         name="Bella",
         gender=GENDER_FEMALE,
-        accent=ACCENT_US,
-        description="Soft, friendly female voice.",
+        accent=ACCENT_UK,
+        description="Soft, friendly British female voice.",
     ),
     RegistryVoice(
         provider=VOICE_PROVIDER_ELEVENLABS,
         voice_id="QrjqRcZWGRzghe6ZPmh2",
-        name="Sarah",
-        gender=GENDER_FEMALE,
-        accent=ACCENT_US,
-        description="Clear, professional female voice.",
-    ),
-    # --- Male ---
-    RegistryVoice(
-        provider=VOICE_PROVIDER_ELEVENLABS,
-        voice_id="XZEfcFyBnzsNJrdvkWdI",
-        name="Adam",
-        gender=GENDER_MALE,
-        accent=ACCENT_US,
-        description="Deep, steady male voice.",
-    ),
-    RegistryVoice(
-        provider=VOICE_PROVIDER_ELEVENLABS,
-        voice_id="Iwr5uai9ZpKy4XMRJc3w",
-        name="Josh",
-        gender=GENDER_MALE,
-        accent=ACCENT_US,
-        description="Young, natural male voice.",
-    ),
-    RegistryVoice(
-        provider=VOICE_PROVIDER_ELEVENLABS,
-        voice_id="j57KDF72L6gxbLk4sOo5",
-        name="Daniel",
-        gender=GENDER_MALE,
-        accent=ACCENT_US,
-        description="Confident, articulate male voice.",
-    ),
-    # --- UK Female ---
-    # Public ElevenLabs library voice ids as sensible defaults. Operators
-    # should override these with their own account voice ids via
-    # ``TTS_VOICE_REGISTRY_JSON`` if they differ.
-    RegistryVoice(
-        provider=VOICE_PROVIDER_ELEVENLABS,
-        voice_id="XB0fDUnXU5powFXDhCwa",
         name="Charlotte",
         gender=GENDER_FEMALE,
         accent=ACCENT_UK,
-        description="Warm British female voice.",
+        description="Clear, professional British female voice.",
     ),
     RegistryVoice(
         provider=VOICE_PROVIDER_ELEVENLABS,
@@ -189,7 +207,32 @@ _DEFAULT_ELEVENLABS_VOICES: tuple[RegistryVoice, ...] = (
         accent=ACCENT_UK,
         description="Friendly British female voice.",
     ),
-    # --- UK Male ---
+    # ── UK Male ───────────────────────────────────────────────────────────
+    # British-accented male voices verified in the connected account.
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="XZEfcFyBnzsNJrdvkWdI",
+        name="Adam",
+        gender=GENDER_MALE,
+        accent=ACCENT_UK,
+        description="Deep, steady British male voice.",
+    ),
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="Iwr5uai9ZpKy4XMRJc3w",
+        name="Josh",
+        gender=GENDER_MALE,
+        accent=ACCENT_UK,
+        description="Natural British male voice.",
+    ),
+    RegistryVoice(
+        provider=VOICE_PROVIDER_ELEVENLABS,
+        voice_id="j57KDF72L6gxbLk4sOo5",
+        name="Daniel",
+        gender=GENDER_MALE,
+        accent=ACCENT_UK,
+        description="Confident, articulate British male voice.",
+    ),
     RegistryVoice(
         provider=VOICE_PROVIDER_ELEVENLABS,
         voice_id="JBFqnCBsd6RMkjVDRZzb",
@@ -198,21 +241,16 @@ _DEFAULT_ELEVENLABS_VOICES: tuple[RegistryVoice, ...] = (
         accent=ACCENT_UK,
         description="Mature British male voice.",
     ),
+    # ── AU Male ───────────────────────────────────────────────────────────
+    # The only Australian-accented voice in this account. No AU female is
+    # available; AU female calls use a fallback in VOICE_COUNTRY_MAP_JSON.
     RegistryVoice(
         provider=VOICE_PROVIDER_ELEVENLABS,
-        voice_id="SOYHLrjzK2X1ezoPC6cr",
-        name="Arthur",
+        voice_id="IKne3meq5aSn9XLyUdCD",
+        name="Charlie",
         gender=GENDER_MALE,
-        accent=ACCENT_UK,
-        description="Refined British male voice.",
-    ),
-    RegistryVoice(
-        provider=VOICE_PROVIDER_ELEVENLABS,
-        voice_id="N2lVS1w4EtoT3dr4eOWO",
-        name="Callum",
-        gender=GENDER_MALE,
-        accent=ACCENT_UK,
-        description="Confident British male voice.",
+        accent=ACCENT_AU,
+        description="Confident, energetic Australian male voice.",
     ),
 )
 

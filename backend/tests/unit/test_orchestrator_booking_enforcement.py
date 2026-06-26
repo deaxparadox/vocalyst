@@ -90,7 +90,12 @@ async def test_booking_handler_consumed_skips_gpt():
     )
     orch, tts, ai = _make_orchestrator(booking_handler=handler)
 
-    with patch.object(orch, "_safe_speak", new_callable=AsyncMock) as speak_mock:
+    from config.settings import settings
+
+    with (
+        patch.object(settings, "LLM_BOOKING_TOOLS_ENABLED", False),
+        patch.object(orch, "_safe_speak", new_callable=AsyncMock) as speak_mock,
+    ):
         await orch._handle_user_turn(tts, "We can meet tomorrow at 11 AM")
 
     ai.respond_turn.assert_not_awaited()

@@ -293,6 +293,21 @@ class TelephonyService:
         elif extra_context is None:
             extra_context = {}
 
+        # Country-based voice resolution. Fires only when the feature flag is
+        # on and neither the playbook nor the call request has set a voice_id.
+        # VoiceResolver handles all logging for detection, resolution, and fallback.
+        if settings.COUNTRY_BASED_VOICE_ENABLED and not effective_voice_id:
+            from modules.tts.voice_resolver import VoiceResolver
+            _resolution = VoiceResolver().resolve(
+                to_number=to_number,
+                gender=playbook_runtime.voice_gender if playbook_runtime else None,
+                provider=effective_voice_provider,
+            )
+            if _resolution.voice_id:
+                effective_voice_id = _resolution.voice_id
+                effective_voice_name = _resolution.voice_name
+                effective_voice_provider = _resolution.provider
+
         # Resolve AMD / voicemail-drop settings. Explicit per-call params win;
         # otherwise inherit the linked campaign's ``voicemail_config``. AMD is
         # turned on whenever voicemail drop is desired (or explicitly asked)

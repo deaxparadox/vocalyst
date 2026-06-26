@@ -92,6 +92,24 @@ class Settings(BaseSettings):
     # Optional JSON array overriding/extending the curated voice registry.
     # See modules.tts.voice_registry. Empty string = use built-in defaults.
     TTS_VOICE_REGISTRY_JSON: str = ""
+    # When True, voice is selected from VOICE_COUNTRY_MAP based on the lead's
+    # E.164 country code. Only fires when the playbook has no voice_id set.
+    # Safe to enable/disable at any time — requires only a process restart.
+    COUNTRY_BASED_VOICE_ENABLED: bool = False
+    # Full country-to-voice map as a JSON object. When empty, country-based
+    # resolution returns unresolved and the caller uses ELEVENLABS_VOICE_ID.
+    # See .env.example for the full schema and a ready-to-use sample config.
+    VOICE_COUNTRY_MAP_JSON: str = ""
+    # Default gender when playbook.voice_gender is None. Must be a value in
+    # ALL_GENDERS ("male" or "female"). Invalid values fall back to "female".
+    COUNTRY_BASED_VOICE_DEFAULT_GENDER: str = "female"
+    # When False (default), any resolution miss (unknown country, country not
+    # in map, null voice with no fallback) goes straight to ELEVENLABS_VOICE_ID.
+    # When True, the resolver tries the curated registry as an extra P3 step
+    # before giving up. Enable only after filling in VOICE_COUNTRY_MAP_JSON for
+    # all expected calling countries — otherwise P3 silently assigns arbitrary
+    # registry voices to unconfigured countries.
+    COUNTRY_VOICE_REGISTRY_FALLBACK_ENABLED: bool = False
 
     # Deepgram STT
     DEEPGRAM_API_KEY: str = ""
