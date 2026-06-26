@@ -37,7 +37,7 @@ def detect_country(e164_number: str) -> str | None:
         detect_country("invalid")        -> None
         detect_country("")               -> None
     """
-    if not e164_number:
+    if not e164_number or not isinstance(e164_number, str):
         return None
     try:
         parsed = phonenumbers.parse(e164_number)
