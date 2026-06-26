@@ -1,6 +1,7 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session as DBSession
 
+from common.security.status import MembershipStatus
 from modules.auth.model import User
 from modules.auth.organization_model import Organization
 from modules.auth.membership_model import Membership
@@ -68,3 +69,16 @@ class AuthRepository:
         db.add(audit)
         db.flush()
         return audit
+
+    @staticmethod
+    def activate_pending_memberships(db: DBSession, user_id) -> int:
+        """Promote all pending memberships for a user to active."""
+        result = db.execute(
+            update(Membership)
+            .where(
+                Membership.user_id == user_id,
+                Membership.status == MembershipStatus.PENDING,
+            )
+            .values(status=MembershipStatus.ACTIVE)
+        )
+        return int(result.rowcount or 0)

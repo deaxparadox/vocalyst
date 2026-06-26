@@ -340,3 +340,80 @@ def test_send_test_email_surfaces_smtp_failure():
             OrganizationEmailService.send_test_email(
                 db, org_id, "recipient@example.com"
             )
+
+
+def test_send_transactional_email_returns_true_on_success():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+
+    with patch.object(
+        OrganizationEmailService,
+        "send_customer_email",
+        return_value=SentEmail(message_id="<msg@example.com>"),
+    ) as send_mock:
+        ok = OrganizationEmailService.send_transactional_email(
+            db,
+            org_id,
+            to="user@example.com",
+            subject="Hello",
+            text_body="Hi",
+        )
+
+    assert ok is True
+    send_mock.assert_called_once()
+
+
+def test_send_transactional_email_returns_false_when_sender_not_ready():
+    db = MagicMock()
+    org_id = uuid.uuid4()
+
+    with patch.object(
+        OrganizationEmailService,
+        "send_customer_email",
+        side_effect=ValueError("not verified"),
+    ):
+        ok = OrganizationEmailService.send_transactional_email(
+            db,
+            org_id,
+            to="user@example.com",
+            subject="Hello",
+            text_body="Hi",
+        )
+
+    assert ok is False
+
+
+def test_send_transactional_email_for_user_uses_verified_org():
+    db = MagicMock()
+    user_id = uuid.uuid4()
+    org_id = uuid.uuid4()
+
+    with (
+        patch.object(
+            OrganizationEmailService,
+            "resolve_verified_org_id_for_user",
+            return_value=org_id,
+        ),
+        patch.object(
+            OrganizationEmailService,
+            "send_transactional_email",
+            return_value=True,
+        ) as send_mock,
+    ):
+        ok = OrganizationEmailService.send_transactional_email_for_user(
+            db,
+            user_id,
+            to="user@example.com",
+            subject="Reset",
+            text_body="Link",
+        )
+
+    assert ok is True
+    send_mock.assert_called_once_with(
+        db,
+        org_id,
+        to="user@example.com",
+        subject="Reset",
+        text_body="Link",
+        html_body=None,
+    )

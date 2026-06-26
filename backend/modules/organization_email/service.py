@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy import select
+
 from common.email.org_sender_mailer import send_org_email
 from common.logging import get_logger
 from config.settings import settings
@@ -171,6 +173,91 @@ class OrganizationEmailService:
             to_email=recipient,
         )
         return SentEmail(message_id=result.get("message_id", ""))
+
+    @staticmethod
+    def send_transactional_email(
+        db: "Session",
+        org_id: uuid.UUID,
+        *,
+        to: str,
+        subject: str,
+        text_body: str,
+        html_body: str | None = None,
+    ) -> bool:
+        """Send platform transactional mail via the org's verified SES sender."""
+        try:
+            OrganizationEmailService.send_customer_email(
+                db,
+                org_id,
+                to=to,
+                subject=subject,
+                text_body=text_body,
+                html_body=html_body,
+            )
+            return True
+        except (ValueError, RuntimeError) as exc:
+            log.warning(
+                "organization_email.transactional_send_failed",
+                org_id=str(org_id),
+                to_email=to.strip(),
+                error=str(exc),
+            )
+            return False
+
+    @staticmethod
+    def resolve_verified_org_id_for_user(
+        db: "Session", user_id: uuid.UUID
+    ) -> uuid.UUID | None:
+        """Pick the best org with a verified sender for this user."""
+        from modules.auth.membership_model import Membership
+        from modules.auth.tenant import _ROLE_RANK, _STATUS_RANK
+
+        memberships = (
+            db.execute(
+                select(Membership)
+                .where(Membership.user_id == user_id)
+                .order_by(_STATUS_RANK, _ROLE_RANK, Membership.created_at.desc())
+            )
+            .scalars()
+            .all()
+        )
+        for membership in memberships:
+            try:
+                OrganizationEmailService.resolve_sender(db, membership.organization_id)
+            except ValueError:
+                continue
+            return membership.organization_id
+        return None
+
+    @staticmethod
+    def send_transactional_email_for_user(
+        db: "Session",
+        user_id: uuid.UUID,
+        *,
+        to: str,
+        subject: str,
+        text_body: str,
+        html_body: str | None = None,
+    ) -> bool:
+        """Send transactional mail using the user's best verified org sender."""
+        org_id = OrganizationEmailService.resolve_verified_org_id_for_user(
+            db, user_id
+        )
+        if org_id is None:
+            log.warning(
+                "organization_email.transactional_no_verified_sender",
+                user_id=str(user_id),
+                to_email=to.strip(),
+            )
+            return False
+        return OrganizationEmailService.send_transactional_email(
+            db,
+            org_id,
+            to=to,
+            subject=subject,
+            text_body=text_body,
+            html_body=html_body,
+        )
 
     @staticmethod
     def get_settings(

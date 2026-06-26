@@ -26,8 +26,8 @@ from common.security.jwt import (
     decode_token,
 )
 
-from common.email.mailer import send_email_async
 from config.settings import settings
+from modules.organization_email.service import OrganizationEmailService
 
 
 class AuthService:
@@ -148,6 +148,7 @@ class AuthService:
         )
 
         AuthService.log_event(db, user.id, "LOGIN", user.email)
+        AuthRepository.activate_pending_memberships(db, user.id)
 
         db.commit()
 
@@ -261,7 +262,9 @@ class AuthService:
             "If you didn't request this, ignore this email."
         )
 
-        send_email_async(
+        OrganizationEmailService.send_transactional_email_for_user(
+            db,
+            user.id,
             to=user.email,
             subject="Reset your Tellaigent  password",
             text_body=text_body,
@@ -295,6 +298,7 @@ class AuthService:
         )
 
         AuthService.log_event(db, user.id, "RESET_PASSWORD", user.email)
+        AuthRepository.activate_pending_memberships(db, user.id)
         db.commit()
 
         return {"message": "Password reset successfully. You can now log in."}

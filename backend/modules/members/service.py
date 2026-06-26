@@ -1,10 +1,10 @@
 import logging
 import secrets
+import uuid
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from common.email.mailer import send_email_async
 from common.email.templates import (
     member_invitation_email,
     member_removed_email,
@@ -19,6 +19,7 @@ from modules.auth.model import User
 from modules.auth.organization_model import Organization
 from modules.auth.repository import AuthRepository
 from modules.members.repository import MembersRepository
+from modules.organization_email.service import OrganizationEmailService
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +112,7 @@ class MembersService:
         db.commit()
         db.refresh(membership)
 
+        email_sent = False
         if temp_password:
             org = db.get(Organization, tenant["organization_id"])
             inviter = db.get(User, tenant["user_id"])
@@ -121,7 +123,9 @@ class MembersService:
                 organization_name=org.name if org else "your team",
                 inviter_name=inviter.full_name if inviter else None,
             )
-            send_email_async(
+            email_sent = OrganizationEmailService.send_transactional_email(
+                db,
+                uuid.UUID(tenant["organization_id"]),
                 to=user.email,
                 subject=rendered.subject,
                 text_body=rendered.text,
@@ -132,7 +136,7 @@ class MembersService:
             "member": _serialize(membership, user),
             "temp_password": temp_password,
             "account_exists": account_exists,
-            "email_sent": bool(temp_password),
+            "email_sent": email_sent,
         }
 
     @staticmethod
@@ -231,14 +235,16 @@ class MembersService:
             email=user.email,
             temp_password=temp_password,
         )
-        send_email_async(
+        email_sent = OrganizationEmailService.send_transactional_email(
+            db,
+            uuid.UUID(tenant["organization_id"]),
             to=user.email,
             subject=rendered.subject,
             text_body=rendered.text,
             html_body=rendered.html,
         )
 
-        return {"temp_password": temp_password, "email_sent": True}
+        return {"temp_password": temp_password, "email_sent": email_sent}
 
     @staticmethod
     def remove(db: Session, tenant, membership_id: str) -> dict:
@@ -316,7 +322,9 @@ class MembersService:
             organization_name=org_name,
             actor_name=actor_name,
         )
-        send_email_async(
+        email_sent = OrganizationEmailService.send_transactional_email(
+            db,
+            uuid.UUID(tenant["organization_id"]),
             to=target_email,
             subject=rendered.subject,
             text_body=rendered.text,
@@ -326,5 +334,5 @@ class MembersService:
         return {
             "removed": True,
             "user_deleted": user_deleted,
-            "email_sent": True,
+            "email_sent": email_sent,
         }
