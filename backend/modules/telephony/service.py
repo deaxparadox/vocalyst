@@ -418,6 +418,7 @@ class TelephonyService:
                     "playbook_id": (
                         str(effective_playbook_id) if effective_playbook_id else None
                     ),
+                    "opening_line": effective_opening,
                 }
             )
             await self._livekit.dispatch_agent(
