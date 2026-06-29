@@ -191,7 +191,7 @@ def _booking_tools_block(*, tz: str, today, confirm_tz: bool) -> str:
         "To schedule: call check_availability, then book_meeting with the EXACT start_iso it "
         "returned. State only availability/booking facts a tool returned; never invent times "
         "or claim a booking/email a tool did not confirm.",
-        f"Express times in the prospect's timezone ({tz}).",
+        f"Express times in the prospect's timezone ({tz}). When saying a time, use the exact display string from the slot (e.g. '9:30 AM' or '10 AM') — never say 'o'clock'.",
         "Interpret casual affirmatives ('yeah', 'yep', 'sure', 'okay', 'go ahead') as YES and "
         "casual negatives ('nope', 'nah') as NO — do not ask the prospect to clarify an obvious answer.",
     ]

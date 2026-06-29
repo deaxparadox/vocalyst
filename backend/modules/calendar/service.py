@@ -63,8 +63,11 @@ def _format_display(dt: datetime, tz_name: str) -> str:
     except Exception:
         local = dt.astimezone(timezone.utc)
     hour = local.strftime("%I").lstrip("0") or "12"
+    minutes = local.strftime("%M")
     day = str(local.day)
-    return f"{hour}:{local.strftime('%M %p, %B')} {day}"
+    if minutes == "00":
+        return f"{hour} {local.strftime('%p, %B')} {day}"
+    return f"{hour}:{minutes} {local.strftime('%p, %B')} {day}"
 
 
 def _slot_cache_key(org_id: uuid.UUID, date_str: str, duration: int) -> str:
