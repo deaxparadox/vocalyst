@@ -382,6 +382,14 @@ class AIService:
             assistant_text,
             metadata={"source": source},
         )
+        if user_text and user_text.strip():
+            try:
+                qual = await self._memory.get_qualification(call_id)
+                if qual.field_configs:
+                    qual.ingest_user_turn(user_text)
+                    await self._memory.save_qualification(call_id, qual)
+            except Exception:  # noqa: BLE001
+                log.exception("ai.record_handler_turn.qual_failed", call_id=call_id)
         await asyncio.to_thread(
             self._persist_turn_rows,
             call_id=call_id,
