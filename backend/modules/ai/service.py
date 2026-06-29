@@ -373,6 +373,7 @@ class AIService:
         assistant_text: str,
         organization_id: uuid.UUID | None = None,
         source: str = "booking",
+        stats: ChatTurnStats | None = None,
     ) -> None:
         """Persist a user/assistant pair produced by a non-LLM handler."""
 
@@ -396,7 +397,7 @@ class AIService:
             organization_id=organization_id,
             user_text=user_text,
             assistant_text=assistant_text,
-            stats=ChatTurnStats(),
+            stats=stats or ChatTurnStats(),
         )
 
     def _upsert_call_row(

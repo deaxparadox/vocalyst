@@ -53,6 +53,7 @@ from livekit.agents import (  # noqa: E402
     function_tool,
     inference,
 )
+from livekit.agents.metrics import LLMMetrics  # noqa: E402
 from livekit.agents.worker import ServerEnvOption
 from livekit.plugins import deepgram, elevenlabs, noise_cancellation, openai  # noqa: E402
 
@@ -73,6 +74,7 @@ from modules.ai.compliance import detect_compliance_event  # noqa: E402
 from modules.ai.memory import ConversationMemory  # noqa: E402
 from modules.ai.openai_client import OpenAIClient  # noqa: E402
 from modules.ai.prompts import render_system_prompt  # noqa: E402
+from modules.ai.schema import ChatTurnStats  # noqa: E402
 from modules.ai.service import AIService  # noqa: E402
 from modules.calendar.service import CalendarService  # noqa: E402
 from modules.playbook.runtime import PlaybookRuntimeConfig  # noqa: E402
@@ -300,6 +302,11 @@ async def entrypoint(ctx: JobContext) -> None:
     # Persist each user/assistant turn (paired) to memory + transcript rows so the
     # call transcript + summary appear in the dashboards.
     _pending_user = {"text": ""}
+    _pending_llm: dict = {"m": None}  # latest LLMMetrics for the current turn
+
+    def _on_metrics(ev) -> None:
+        if isinstance(ev.metrics, LLMMetrics):
+            _pending_llm["m"] = ev.metrics
 
     def _on_item(ev) -> None:
         item = ev.item
@@ -310,6 +317,19 @@ async def entrypoint(ctx: JobContext) -> None:
         elif role == "assistant" and text:
             user_text = _pending_user["text"]
             _pending_user["text"] = ""
+            lm = _pending_llm["m"]
+            _pending_llm["m"] = None
+            if lm is not None:
+                stats = ChatTurnStats(
+                    latency_ms=int(lm.duration * 1000),
+                    ttft_ms=int(lm.ttft * 1000),
+                    prompt_tokens=lm.prompt_tokens,
+                    completion_tokens=lm.completion_tokens,
+                    total_tokens=lm.total_tokens,
+                    model=(lm.metadata.model_name or "") if lm.metadata else "",
+                )
+            else:
+                stats = ChatTurnStats()
             asyncio.create_task(
                 userdata.ai_service.record_handler_turn(
                     call_id=userdata.call_id,
@@ -317,6 +337,7 @@ async def entrypoint(ctx: JobContext) -> None:
                     assistant_text=text,
                     organization_id=userdata.organization_id,
                     source="agent",
+                    stats=stats,
                 )
             )
 
@@ -394,6 +415,7 @@ async def entrypoint(ctx: JobContext) -> None:
         ),
         turn_handling=turn_handling,
     )
+    session.on("metrics_collected", _on_metrics)
     session.on("conversation_item_added", _on_item)
 
     agent = BookingAgent(instructions=instructions)
