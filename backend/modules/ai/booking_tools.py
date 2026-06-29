@@ -23,6 +23,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
+from zoneinfo import ZoneInfo
 
 from common.logging import get_logger
 from config.settings import settings
@@ -36,6 +37,30 @@ from modules.calendar.exceptions import (
 from modules.calendar.service import CalendarService
 
 log = get_logger("ai.booking_tools")
+
+# Inclusive start hour, exclusive end hour (in prospect's local time).
+_PART_OF_DAY_HOURS: dict[str, tuple[int, int]] = {
+    "morning": (0, 12),
+    "afternoon": (12, 17),
+    "evening": (17, 24),
+}
+
+
+def _filter_by_part_of_day(
+    slots: list,
+    part_of_day: str,
+    tz_name: str,
+) -> list:
+    bounds = _PART_OF_DAY_HOURS.get(part_of_day)
+    if not bounds or not tz_name:
+        return slots
+    start_h, end_h = bounds
+    tz = ZoneInfo(tz_name)
+    return [
+        s for s in slots
+        if start_h <= s.start.astimezone(tz).hour < end_h
+    ]
+
 
 
 def _is_valid_iana(tz: Optional[str]) -> bool:
@@ -301,6 +326,10 @@ class BookingToolExecutor:
         self, args: dict[str, Any], ctx: BookingToolContext
     ) -> ToolOutcome:
         tz = _tz_or_utc(ctx.timezone)
+        part_of_day = (args.get("part_of_day") or "").strip().lower() or None
+        # Fetch more slots when filtering by part_of_day so the 2-slot cap
+        # is applied after filtering, not before.
+        fetch_count = 8 if part_of_day else 2
         # Resolve the requested date (default: today in the lead's tz).
         target = self._resolve_date(args.get("date"), tz)
         slots = await self._cal.get_free_slots(
@@ -308,9 +337,11 @@ class BookingToolExecutor:
             target_date=target,
             duration_minutes=ctx.duration_minutes,
             timezone=ctx.timezone,
-            count=2,
+            count=fetch_count,
         )
-        # Look ahead when the target day is empty (don't dead-end on "no openings").
+        if part_of_day:
+            slots = _filter_by_part_of_day(slots, part_of_day, ctx.timezone)
+        # Look ahead when the target day has no (matching) slots.
         if not slots:
             for _ in range(max(0, settings.CALENDAR_SLOTS_LOOKAHEAD_DAYS)):
                 target = target + timedelta(days=1)
@@ -319,18 +350,20 @@ class BookingToolExecutor:
                     target_date=target,
                     duration_minutes=ctx.duration_minutes,
                     timezone=ctx.timezone,
-                    count=2,
+                    count=fetch_count,
                 )
+                if part_of_day:
+                    slots = _filter_by_part_of_day(slots, part_of_day, ctx.timezone)
                 if slots:
                     break
 
         state = await self._state(ctx)
         offered = [
             {"start_iso": s.start.isoformat(), "display": s.start_display}
-            for s in slots
+            for s in slots[:2]
         ]
         # Remember what we offered so book_meeting can refuse un-offered slots.
-        state.suggested_slots = [s.model_dump(mode="json") for s in slots]
+        state.suggested_slots = [s.model_dump(mode="json") for s in slots[:2]]
         await self._mem.save(ctx.call_id, state)
         log.info(
             "booking_tools.CHECK_AVAILABILITY",
