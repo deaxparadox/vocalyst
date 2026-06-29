@@ -205,6 +205,8 @@ def _booking_tools_block(*, tz: str, today, confirm_tz: bool) -> str:
         "check_availability again (pass the requested date and/or part_of_day) before "
         "telling them that time is unavailable. Never decline or end the call solely "
         "because one requested time was not in the last fetched set.",
+        "Once book_meeting returns booked=true, confirm the meeting time and tell the "
+        "prospect a calendar invite is on its way, then call end_call.",
         f"Express times in the prospect's timezone ({tz}). When saying a time, use the exact display string from the slot (e.g. '9:30 AM' or '10 AM') — never say 'o'clock'.",
         "Interpret casual affirmatives ('yeah', 'yep', 'sure', 'okay', 'go ahead') as YES and "
         "casual negatives ('nope', 'nah') as NO — do not ask the prospect to clarify an obvious answer.",
