@@ -357,7 +357,7 @@ async def entrypoint(ctx: JobContext) -> None:
             if (runtime.voice_provider or "elevenlabs") == "elevenlabs" and runtime.voice_id
             else ELEVEN_VOICE_ID
         )
-        opening_line = runtime.opening_line
+        opening_line = meta.get("opening_line") or runtime.opening_line
         log.info(
             "agent.playbook_applied",
             call_id=userdata.call_id,
