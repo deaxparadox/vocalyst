@@ -87,7 +87,7 @@ _OPT_OUT_REPLY = (
 )
 
 # --- Provider + sensitivity config (shared with the Phase-2 spike) ---------
-USE_MODEL_TURN_DETECTOR = settings.LIVEKIT_MODEL_TURN_DETECTOR
+USE_MODEL_TURN_DETECTOR = True
 VAD_ACTIVATION_THRESHOLD = 0.3
 VAD_MIN_SPEECH_DURATION = 0.05
 INTERRUPTION_MIN_DURATION = 0.3
