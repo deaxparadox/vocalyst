@@ -150,6 +150,16 @@ async def book_meeting(ctx: RunContext, start_iso: str) -> dict:
 @function_tool
 async def end_call(ctx: RunContext, reason: str = "") -> dict:
     """End the call politely once scheduling is done or the prospect opts out."""
+    async def _close_after_goodbye() -> None:
+        # Give the LLM's goodbye utterance time to be synthesised and played
+        # before tearing down the session (~4 s covers TTS + playout for a
+        # short closing sentence).
+        await asyncio.sleep(4)
+        try:
+            await ctx.session.aclose()
+        except Exception:  # noqa: BLE001
+            pass
+    asyncio.create_task(_close_after_goodbye())
     return {"ok": True}
 
 
