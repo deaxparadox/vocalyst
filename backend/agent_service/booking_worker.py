@@ -44,7 +44,6 @@ from livekit.agents import (  # noqa: E402
     Agent,
     AgentSession,
     JobContext,
-    RoomInputOptions,
     RunContext,
     StopResponse,
     TurnHandlingOptions,
@@ -53,9 +52,10 @@ from livekit.agents import (  # noqa: E402
     function_tool,
     inference,
 )
+from livekit.agents.voice.room_io import AudioInputOptions, RoomOptions  # noqa: E402
 from livekit.agents.metrics import LLMMetrics  # noqa: E402
 from livekit.agents.worker import ServerEnvOption
-from livekit.plugins import deepgram, elevenlabs, noise_cancellation, openai  # noqa: E402
+from livekit.plugins import deepgram, elevenlabs, openai  # noqa: E402
 
 # Backend shared modules (openai-free) — safe now that env is loaded.
 # Import the full model registry so SQLAlchemy can resolve cross-table foreign
@@ -423,9 +423,7 @@ async def entrypoint(ctx: JobContext) -> None:
     await session.start(
         agent=agent,
         room=ctx.room,
-        room_input_options=RoomInputOptions(
-            noise_cancellation=noise_cancellation.BVCTelephony()
-        ),
+        room_options=RoomOptions(audio_input=AudioInputOptions()),
     )
     # Let the SIP audio path settle so the opening isn't clipped mid-sentence
     # (configurable via PHONE_OPENING_DELAY_SECONDS).
