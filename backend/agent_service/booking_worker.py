@@ -133,6 +133,18 @@ async def check_availability(
 
 
 @function_tool
+async def check_slot(ctx: RunContext, start_iso: str) -> dict:
+    """Check whether a specific time the prospect stated is available. Call this
+    after the prospect names a date and time. If available=true, call book_meeting
+    immediately with the same start_iso. Never state availability without calling this."""
+    ud: BookingUserData = ctx.userdata
+    outcome = await ud.executor.run(
+        "check_slot", {"start_iso": start_iso}, ud.ctx
+    )
+    return outcome.payload
+
+
+@function_tool
 async def book_meeting(ctx: RunContext, start_iso: str) -> dict:
     """Book a meeting. `start_iso` MUST be the exact `start_iso` string that
     check_availability returned, verbatim. Returns whether it was booked; relay
@@ -171,7 +183,7 @@ class BookingAgent(Agent):
     def __init__(self, instructions: str) -> None:
         super().__init__(
             instructions=instructions,
-            tools=[check_availability, book_meeting, end_call],
+            tools=[check_availability, check_slot, book_meeting, end_call],
         )
 
     async def on_user_turn_completed(self, turn_ctx, new_message) -> None:
@@ -200,13 +212,14 @@ def _booking_tools_block(*, tz: str, today, confirm_tz: bool) -> str:
     lines = [
         f"TODAY is {today.isoformat()} ({today.strftime('%A')}) in {tz}. Resolve relative "
         "dates (today, tomorrow, 'the 25th') from this date; NEVER use a past year.",
-        "To schedule: call check_availability, then book_meeting with the EXACT start_iso it "
-        "returned. State only availability/booking facts a tool returned; never invent times "
+        "To schedule a meeting: ask the prospect when they are available. When they name a date "
+        "and time, call check_slot with that time. If check_slot returns available=true, call "
+        "book_meeting immediately with the same start_iso. If check_slot returns available=false, "
+        "tell the prospect that time is taken and ask for a different one. "
+        "Only call check_availability if the prospect explicitly asks what times are open — "
+        "it is a fallback, not the default opening move. "
+        "State only availability/booking facts a tool returned; never invent times "
         "or claim a booking/email a tool did not confirm.",
-        "If the prospect names a time not in the slots you already fetched, call "
-        "check_availability again (pass the requested date and/or part_of_day) before "
-        "telling them that time is unavailable. Never decline or end the call solely "
-        "because one requested time was not in the last fetched set.",
         "Once book_meeting returns booked=true, confirm the meeting time and tell the "
         "prospect a calendar invite is on its way, then call end_call.",
         f"Express times in the prospect's timezone ({tz}). When saying a time, use the exact display string from the slot (e.g. '9:30 AM' or '10 AM') — never say 'o'clock'.",

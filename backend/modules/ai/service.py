@@ -126,9 +126,11 @@ def _booking_tools_instruction(*, tz: str, confirm_tz: bool, today=None, guard=N
             "date. NEVER use a past year."
         )
     lines += [
-        "SCHEDULING: to schedule, call check_availability first, then book_meeting. "
-        "Pass book_meeting the EXACT start_iso string that check_availability "
-        "returned, verbatim — do not retype, reformat, or change its date/year. "
+        "SCHEDULING: ask the prospect when they are available. When they name a date and time, "
+        "call check_slot with that time. If check_slot returns available=true, call book_meeting "
+        "immediately with the same start_iso — verbatim, do not retype or reformat it. "
+        "If check_slot returns available=false, tell the prospect and ask for a different time. "
+        "Only call check_availability if the prospect explicitly asks what times are open. "
         "State only availability or booking facts that a tool returned — never "
         "invent times, and never claim a booking or email a tool did not confirm.",
         f"Express all times in the prospect's timezone ({tz}).",

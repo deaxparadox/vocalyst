@@ -194,6 +194,34 @@ BOOKING_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "check_slot",
+            "description": (
+                "Check whether a specific time the prospect stated is available. "
+                "Call this after the prospect gives a date and time. "
+                "If available=true, call book_meeting immediately with the same start_iso. "
+                "If available=false, tell the prospect and ask for a different time. "
+                "Never state a time is available or unavailable without calling this first."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "start_iso": {
+                        "type": "string",
+                        "description": (
+                            "The prospect's requested time as ISO 8601 with timezone offset "
+                            "(e.g. '2026-07-01T15:00:00+05:30'). Resolve relative times "
+                            "('Tuesday 3pm', 'tomorrow morning') yourself using TODAY's date "
+                            "and the prospect's timezone before calling this."
+                        ),
+                    }
+                },
+                "required": ["start_iso"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "book_meeting",
             "description": (
                 "Book a meeting at a slot that check_availability returned this "
@@ -279,6 +307,8 @@ class BookingToolExecutor:
         try:
             if name == "check_availability":
                 return await self._check_availability(args, ctx)
+            if name == "check_slot":
+                return await self._check_slot(args, ctx)
             if name == "book_meeting":
                 return await self._book_meeting(args, ctx)
             if name == "end_call":
@@ -376,6 +406,82 @@ class BookingToolExecutor:
                 payload={"slots": [], "note": "No openings found in the next several days."}
             )
         return ToolOutcome(payload={"date": str(target), "slots": offered})
+
+    async def _check_slot(
+        self, args: dict[str, Any], ctx: BookingToolContext
+    ) -> ToolOutcome:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        from modules.calendar.service import _format_display
+
+        start_iso = str(args.get("start_iso") or "")
+        start = _parse_dt(start_iso)
+        if start is None:
+            return ToolOutcome(
+                payload={
+                    "available": False,
+                    "reason": "unparseable_time",
+                    "message": "I didn't understand that time. Ask the prospect to repeat it.",
+                }
+            )
+
+        # 1) Future + lead-time buffer.
+        buffer_min = max(0, settings.CALENDAR_MIN_LEAD_MINUTES)
+        if _is_past_slot(start) or start <= datetime.now(start.tzinfo) + timedelta(minutes=buffer_min):
+            return ToolOutcome(
+                payload={
+                    "available": False,
+                    "reason": "too_soon",
+                    "message": "That time is too soon or has already passed. Ask for a future time.",
+                }
+            )
+
+        # 2) Business hours: 09:00–18:00 in prospect's local timezone.
+        try:
+            tz = ZoneInfo(ctx.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            tz = ZoneInfo("UTC")
+        local_dt = start.astimezone(tz)
+        if not (9 <= local_dt.hour < 18):
+            return ToolOutcome(
+                payload={
+                    "available": False,
+                    "reason": "outside_business_hours",
+                    "message": "That's outside business hours (9 AM – 6 PM). Ask for a time within that window.",
+                }
+            )
+
+        # 3) Live availability check against Google Calendar.
+        available = await self._cal.is_slot_available(
+            org_id=ctx.org_id, start=start, duration_minutes=ctx.duration_minutes
+        )
+        if not available:
+            return ToolOutcome(
+                payload={
+                    "available": False,
+                    "reason": "slot_busy",
+                    "message": "That time is already taken. Ask the prospect for a different time.",
+                }
+            )
+
+        # 4) Authorize the slot into state so book_meeting's gate accepts it.
+        display = _format_display(start, ctx.timezone)
+        state = await self._state(ctx)
+        state.suggested_slots = [{"start": start.isoformat(), "display": display}]
+        await self._mem.save(ctx.call_id, state)
+
+        log.info(
+            "booking_tools.CHECK_SLOT_AVAILABLE",
+            call_id=ctx.call_id,
+            start_iso=start.isoformat(),
+            display=display,
+        )
+        return ToolOutcome(
+            payload={
+                "available": True,
+                "start_iso": start.isoformat(),
+                "display": display,
+            }
+        )
 
     async def _book_meeting(
         self, args: dict[str, Any], ctx: BookingToolContext
