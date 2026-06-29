@@ -133,6 +133,12 @@ class Settings(BaseSettings):
     # intro to sound like it starts mid-sentence. 0.7 s is sufficient for most
     # SIP/PSTN media negotiation windows; tune up if audio still drops at start.
     PHONE_OPENING_DELAY_SECONDS: float = 0.7
+    # Use LiveKit's cloud ML turn-detector (inference.TurnDetector) in the
+    # booking worker.  Disable in dev/test environments where the round-trip
+    # to agent-gateway.livekit.cloud is >1 s — slow inference floods the event
+    # loop and causes Deepgram STT timeouts.  Set to False via .env to switch
+    # to VAD-only turn detection.
+    LIVEKIT_MODEL_TURN_DETECTOR: bool = True
     DEEPGRAM_SMART_FORMAT: bool = True
     DEEPGRAM_PUNCTUATE: bool = True
     DEEPGRAM_STT_AGENT_IDENTITY: str = "ai-stt-agent"

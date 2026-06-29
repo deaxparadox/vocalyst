@@ -87,7 +87,7 @@ _OPT_OUT_REPLY = (
 )
 
 # --- Provider + sensitivity config (shared with the Phase-2 spike) ---------
-USE_MODEL_TURN_DETECTOR = True
+USE_MODEL_TURN_DETECTOR = settings.LIVEKIT_MODEL_TURN_DETECTOR
 VAD_ACTIVATION_THRESHOLD = 0.3
 VAD_MIN_SPEECH_DURATION = 0.05
 INTERRUPTION_MIN_DURATION = 0.3
@@ -434,7 +434,11 @@ async def entrypoint(ctx: JobContext) -> None:
         # Speak the playbook's configured opening line verbatim.
         session.say(opening_line)
     else:
-        await session.generate_reply(
+        # Fire-and-forget: the session handles reply generation internally.
+        # Do NOT await — awaiting blocks the entrypoint for the full
+        # LLM+TTS+playout duration, which mutes STT input long enough to
+        # trigger Deepgram's 30-second inactivity timeout and crash the session.
+        session.generate_reply(
             instructions="Greet the caller warmly and offer to set up a quick discovery call."
         )
 
