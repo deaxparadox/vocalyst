@@ -34,14 +34,14 @@ export default function VersionList({
   return (
     <div className="flex flex-col h-full">
       {/* Search */}
-      <div className="px-4 py-3 border-b border-white/[0.06] shrink-0">
+      <div className="px-4 py-3 border-b border-border shrink-0">
         <div className="relative">
-          <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
+          <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by version or author…"
-            className="pl-8 bg-white/5 border-white/10 text-white placeholder:text-white/25 text-[12px] h-8"
+            className="pl-8 text-[12px] h-8"
           />
         </div>
       </div>
@@ -49,31 +49,31 @@ export default function VersionList({
       {/* Body */}
       <div className="flex-1 overflow-y-auto">
         {loading && (
-          <div className="flex items-center justify-center h-32 gap-2 text-white/35">
+          <div className="flex items-center justify-center h-32 gap-2 text-muted-foreground">
             <Loader2 size={14} className="animate-spin" />
             <span className="text-[12px]">Loading history…</span>
           </div>
         )}
 
         {!loading && error && (
-          <div className="flex items-center justify-center h-32 gap-2 text-rose-400/70">
+          <div className="flex items-center justify-center h-32 gap-2 text-rose-500 dark:text-rose-400/70">
             <AlertCircle size={14} />
             <span className="text-[12px]">{error}</span>
           </div>
         )}
 
         {!loading && !error && versions.length === 0 && (
-          <div className="flex flex-col items-center justify-center h-40 gap-2 text-white/25 px-6 text-center">
-            <Clock size={22} className="text-white/15" />
+          <div className="flex flex-col items-center justify-center h-40 gap-2 text-muted-foreground/60 px-6 text-center">
+            <Clock size={22} className="text-muted-foreground/30" />
             <p className="text-[12px]">No versions available.</p>
-            <p className="text-[11px] text-white/20">
+            <p className="text-[11px] text-muted-foreground/50">
               Versions are created automatically after each workflow save.
             </p>
           </div>
         )}
 
         {!loading && !error && versions.length > 0 && filtered.length === 0 && (
-          <div className="flex items-center justify-center h-24 text-white/25 text-[12px]">
+          <div className="flex items-center justify-center h-24 text-muted-foreground/60 text-[12px]">
             No versions match your search.
           </div>
         )}

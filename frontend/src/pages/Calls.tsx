@@ -262,7 +262,7 @@ function JoinForm({
   return (
     <div className="bg-white/[0.03] border border-white/[0.07] rounded-[12px] p-6 max-w-2xl">
       {micWarning && (
-        <div className="mb-4 px-3 py-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/25 text-[12px] text-amber-200/90 leading-relaxed">
+        <div className="mb-4 px-3 py-2.5 rounded-[8px] bg-amber-500/10 border border-amber-500/25 text-[12px] text-amber-700/90 dark:text-amber-200/90 leading-relaxed">
           {micWarning}
         </div>
       )}
@@ -297,7 +297,7 @@ function JoinForm({
       </select>
 
       {error && (
-        <div className="mt-4 px-3 py-2.5 rounded-[8px] bg-red-500/8 border border-red-500/20 text-[12px] text-red-400">
+        <div className="mt-4 px-3 py-2.5 rounded-[8px] bg-red-500/8 border border-red-500/20 text-[12px] text-red-600 dark:text-red-400">
           {error}
         </div>
       )}
@@ -342,7 +342,7 @@ function LiveRoom({
       <div className="bg-white/[0.03] border border-white/[0.07] rounded-[12px] p-4 sm:p-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-violet-500/15 text-violet-300 shrink-0">
+            <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300 shrink-0">
               <Radio size={15} />
             </span>
             <div className="min-w-0">
@@ -401,7 +401,7 @@ function ParticipantTile({ p }: { p: ParticipantInfo }) {
           <div className="text-[13px] font-medium text-white truncate">
             {p.name || p.identity}
             {p.isLocal && (
-              <span className="ml-1.5 text-[10px] text-violet-300">you</span>
+              <span className="ml-1.5 text-[10px] text-violet-600 dark:text-violet-300">you</span>
             )}
           </div>
           <div className="flex items-center gap-1 text-[11px] text-white/35">
@@ -460,7 +460,7 @@ function LiveTranscribePanel({ roomName }: { roomName: string }) {
     <div className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-4 sm:p-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-sky-500/15 text-sky-300 shrink-0">
+          <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-sky-500/15 text-sky-600 dark:text-sky-300 shrink-0">
             <Waves size={13} />
           </span>
           <div className="min-w-0">
@@ -502,10 +502,10 @@ function LiveTranscribePanel({ roomName }: { roomName: string }) {
                 key={i}
                 className={`text-[11px] ${
                   e.kind === "final"
-                    ? "text-emerald-300"
+                    ? "text-emerald-700 dark:text-emerald-300"
                     : e.kind === "partial"
                     ? "text-white/55"
-                    : "text-violet-300"
+                    : "text-violet-600 dark:text-violet-300"
                 }`}
               >
                 <span className="text-white/30">
@@ -566,7 +566,7 @@ function AIAssistantPanel() {
     <div className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] flex flex-col h-[520px] sm:h-[600px] lg:h-[640px] lg:sticky lg:top-4">
       <div className="px-4 py-3 border-b border-white/[0.05] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-violet-500/15 text-violet-300 shrink-0">
+          <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-violet-500/15 text-violet-600 dark:text-violet-300 shrink-0">
             <Sparkles size={13} />
           </span>
           <div className="min-w-0">
@@ -596,7 +596,7 @@ function AIAssistantPanel() {
             <span className="text-white/55">
               {qualification.framework} · {qualification.status.replace(/_/g, " ")}
             </span>
-            <span className="text-violet-300 font-medium">
+            <span className="text-violet-600 dark:text-violet-300 font-medium">
               {qualification.score}/100
             </span>
           </div>
@@ -605,7 +605,7 @@ function AIAssistantPanel() {
               {qualification.answered_fields.map((f) => (
                 <span
                   key={f}
-                  className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300"
+                  className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                 >
                   {f}
                 </span>
@@ -635,13 +635,13 @@ function AIAssistantPanel() {
           </div>
         )}
         {error && (
-          <div className="text-[12px] text-red-300 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">
+          <div className="text-[12px] text-red-700 dark:text-red-300 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">
             {error}
           </div>
         )}
         {summary?.summary && (
           <div className="mt-4 rounded-[10px] border border-violet-500/25 bg-violet-500/[0.06] p-3">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-violet-200">
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-violet-700 dark:text-violet-200">
               <FileText size={11} />
               Call summary
             </div>
@@ -908,7 +908,7 @@ function DialerForm({
         className="w-full bg-white/[0.04] border border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10 rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all font-mono"
       />
       {toNumber && !validNumber && (
-        <div className="mt-1 text-[11px] text-amber-300">
+        <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
           Must start with “+” and have 7–15 digits.
         </div>
       )}
@@ -931,7 +931,7 @@ function DialerForm({
           type="button"
           onClick={onRefreshPlaybooks}
           disabled={playbooksLoading}
-          className="text-[10px] text-violet-300/80 hover:text-violet-200 flex items-center gap-1"
+          className="text-[10px] text-violet-600/80 dark:text-violet-300/80 hover:text-violet-700 dark:hover:text-violet-200 flex items-center gap-1"
         >
           <RefreshCw
             size={11}
@@ -972,7 +972,7 @@ function DialerForm({
       )}
 
       {playbookLoadError && (
-        <div className="mt-2 text-[11px] text-rose-300/90 leading-snug">
+        <div className="mt-2 text-[11px] text-rose-700/90 dark:text-rose-300/90 leading-snug">
           {playbookLoadError}
         </div>
       )}
@@ -985,7 +985,7 @@ function DialerForm({
           <div className="text-[10px] text-white/40 font-mono truncate">
             ID {playbookPreview.id}
           </div>
-          <div className="text-[11px] font-medium text-violet-200/90 pt-1">
+          <div className="text-[11px] font-medium text-violet-700/90 dark:text-violet-200/90 pt-1">
             This call will follow this playbook
           </div>
           <ul className="text-[11px] text-white/50 space-y-0.5 leading-snug">
@@ -1083,7 +1083,7 @@ function RecentPhoneCalls({
     <div className="rounded-[12px] border border-white/[0.07] bg-white/[0.03] flex flex-col h-full max-h-full overflow-hidden">
       <div className="px-4 py-3 border-b border-white/[0.05] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-violet-500/15 text-violet-300">
+          <span className="inline-flex items-center justify-center w-7 h-7 rounded-[7px] bg-violet-500/15 text-violet-600 dark:text-violet-300">
             <Phone size={13} />
           </span>
           <div>
@@ -1116,7 +1116,7 @@ function RecentPhoneCalls({
             onClick={() => onAnswerFilterChange(f.id)}
             className={`px-2.5 py-1 text-[11px] font-medium rounded-full transition-colors whitespace-nowrap ${
               answerFilter === f.id
-                ? "bg-violet-500/20 text-violet-200"
+                ? "bg-violet-500/20 text-violet-700 dark:text-violet-200"
                 : "bg-white/[0.03] text-white/50 hover:text-white/80"
             }`}
           >
@@ -1201,10 +1201,10 @@ function InlineRecordingPlayer({ callId }: { callId: string }) {
       title={state === "error" ? "Recording unavailable" : state === "playing" ? "Pause recording" : "Play recording"}
       className={`text-[10px] px-1.5 py-0.5 rounded-full inline-flex items-center gap-1 transition-colors ${
         state === "error"
-          ? "bg-red-500/10 text-red-300/70 cursor-not-allowed"
+          ? "bg-red-500/10 text-red-600/70 dark:text-red-300/70 cursor-not-allowed"
           : state === "playing"
-          ? "bg-violet-500/25 text-violet-200"
-          : "bg-white/[0.06] text-white/60 hover:text-violet-200 hover:bg-violet-500/15"
+          ? "bg-violet-500/25 text-violet-700 dark:text-violet-200"
+          : "bg-white/[0.06] text-white/60 hover:text-violet-700 dark:hover:text-violet-200 hover:bg-violet-500/15"
       }`}
     >
       {icon}
@@ -1293,7 +1293,7 @@ function CallRow({
             <AnswerTypePill call={call} />
             {call.recording_url && <InlineRecordingPlayer callId={call.id} />}
             {call.direction === "inbound" && (
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-300">
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300">
                 inbound
               </span>
             )}
@@ -1367,7 +1367,7 @@ function CallRow({
             disabled={busy}
             onClick={() => setConfirmOpen(true)}
             aria-label="Delete call record"
-            className="text-white/45 hover:text-red-300 hover:bg-red-500/[0.08]"
+            className="text-white/45 hover:text-red-600 dark:hover:text-red-300 hover:bg-red-500/[0.08]"
           >
             <Trash2 size={12} />
             Delete
@@ -1414,11 +1414,11 @@ function StatusPill({ call }: { call: TelephonyCall }) {
   const { statusLabel, tone } = describeCall(call);
   const toneClass: Record<string, string> = {
     neutral: "bg-white/[0.06] text-white/55",
-    info: "bg-sky-500/15 text-sky-300",
-    progress: "bg-emerald-500/15 text-emerald-300",
-    success: "bg-emerald-500/20 text-emerald-200",
-    warning: "bg-amber-500/15 text-amber-300",
-    error: "bg-red-500/15 text-red-300",
+    info: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+    progress: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    success: "bg-emerald-500/20 text-emerald-700 dark:text-emerald-200",
+    warning: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    error: "bg-red-500/15 text-red-700 dark:text-red-300",
   };
   return (
     <span
@@ -1437,8 +1437,8 @@ function AnswerTypePill({ call }: { call: TelephonyCall }) {
     unknown: "Unknown",
   };
   const toneMap: Record<AnswerType, string> = {
-    human: "bg-emerald-500/15 text-emerald-300",
-    voicemail: "bg-amber-500/15 text-amber-300",
+    human: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    voicemail: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
     unknown: "bg-white/[0.06] text-white/55",
   };
   return (
@@ -1449,7 +1449,7 @@ function AnswerTypePill({ call }: { call: TelephonyCall }) {
         {labelMap[call.amd_result]}
       </span>
       {call.voicemail_dropped && (
-        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-300">
+        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/15 text-violet-600 dark:text-violet-300">
           VM dropped
         </span>
       )}
@@ -1459,7 +1459,7 @@ function AnswerTypePill({ call }: { call: TelephonyCall }) {
           target="_blank"
           rel="noreferrer"
           onClick={(e) => e.stopPropagation()}
-          className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.06] text-white/60 hover:text-violet-200 hover:bg-violet-500/15 inline-flex items-center gap-1"
+          className="text-[10px] px-1.5 py-0.5 rounded-full bg-white/[0.06] text-white/60 hover:text-violet-700 dark:hover:text-violet-200 hover:bg-violet-500/15 inline-flex items-center gap-1"
           title="Open voicemail recording"
         >
           <Volume2 size={10} />
@@ -1478,7 +1478,7 @@ function Bubble({ bubble }: { bubble: ChatBubble }) {
         className={`shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-medium ${
           isUser
             ? "bg-white/[0.06] text-white/80"
-            : "bg-violet-500/15 text-violet-200"
+            : "bg-violet-500/15 text-violet-700 dark:text-violet-200"
         }`}
       >
         {isUser ? "U" : "AI"}

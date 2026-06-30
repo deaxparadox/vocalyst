@@ -362,7 +362,7 @@ const SECTIONS: Section[] = [
           no-answer calls have a <em>Retry</em> button.
         </Q>
         <Q q="Where do I report a bug?">
-          Email <Code>support@tellaigent.ai</Code> or ping us in your shared
+          Email <Code>alex.buckley@aifuturegroup.ai</Code> or ping us in your shared
           Slack channel. Include the call ID (visible in the URL or Transcripts
           page) so we can pull the full session log.
         </Q>
@@ -394,130 +394,130 @@ export default function Documentation() {
   }
 
   const content = (
-      <div className="space-y-6 max-w-6xl mx-auto">
-        {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-medium text-white">
-              Documentation
-            </h1>
-            <p className="text-[13px] text-white/40 mt-1 max-w-2xl">
-              Everything you need to know about running Tellaigent — from your
-              first campaign to advanced playbook branching.
-            </p>
-          </div>
-          <a
-            // href="https://aifficient.ai/docs"
-            href="#"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-[12px] text-white/60 hover:text-white border border-white/[0.08] hover:border-white/[0.16] bg-white/[0.03] hover:bg-white/[0.05] rounded-[8px] px-3 h-8 transition-colors self-start sm:self-auto"
-          >
-            <ExternalLink size={12} />
-            Full docs site
-          </a>
+    <div className="space-y-6 max-w-6xl mx-auto">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-medium text-white">
+            Documentation
+          </h1>
+          <p className="text-[13px] text-white/40 mt-1 max-w-2xl">
+            Everything you need to know about running Tellaigent — from your
+            first campaign to advanced playbook branching.
+          </p>
         </div>
-
-        {/* Body */}
-        <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4 lg:gap-6 items-start">
-          {/* Sidebar nav */}
-          <aside className="lg:sticky lg:top-2 space-y-3">
-            <div className="relative">
-              <Search
-                size={14}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35"
-              />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search topics"
-                className="pl-8 h-9 bg-white/[0.03] border-white/[0.08] text-[13px]"
-              />
-            </div>
-
-            <nav className="rounded-[12px] border border-white/[0.06] bg-white/[0.02] p-1.5 max-h-[260px] lg:max-h-none overflow-y-auto">
-              {filtered.length === 0 ? (
-                <div className="text-[12px] text-white/40 px-3 py-4 text-center">
-                  No topics match "{query}".
-                </div>
-              ) : (
-                filtered.map((s) => {
-                  const Icon = s.icon;
-                  const active = activeId === s.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => jumpTo(s.id)}
-                      className={cn(
-                        "w-full flex items-center gap-2.5 px-2.5 h-8 rounded-[7px] text-[12.5px] transition-colors text-left",
-                        active
-                          ? "bg-blue-500/10 text-white"
-                          : "text-white/55 hover:text-white/85 hover:bg-white/[0.03]"
-                      )}
-                    >
-                      <Icon
-                        size={13}
-                        className={active ? "text-blue-400" : "text-white/40"}
-                      />
-                      <span className="truncate">{s.title}</span>
-                    </button>
-                  );
-                })
-              )}
-            </nav>
-          </aside>
-
-          {/* Article column */}
-          <article className="space-y-6">
-            {(filtered.length === 0 ? SECTIONS : filtered).map((s) => {
-              const Icon = s.icon;
-              return (
-                <section
-                  key={s.id}
-                  id={`doc-${s.id}`}
-                  className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6 scroll-mt-4"
-                >
-                  <header className="flex items-start gap-3 mb-4">
-                    <span className="inline-flex items-center justify-center w-9 h-9 rounded-[9px] bg-blue-500/10 border border-blue-500/25 text-blue-400 shrink-0">
-                      <Icon size={15} />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="text-[16px] sm:text-[17px] font-medium text-white">
-                        {s.title}
-                      </h2>
-                      <p className="text-[12.5px] text-white/45 mt-0.5">
-                        {s.blurb}
-                      </p>
-                    </div>
-                  </header>
-                  {s.body}
-                </section>
-              );
-            })}
-
-            {/* Footer */}
-              <div className="rounded-[12px] border border-blue-500/20 bg-blue-500/[0.04] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <div className="text-[13px] text-white font-medium">
-                  Still stuck?
-                </div>
-                <p className="text-[12px] text-white/55 mt-0.5">
-                  Email <Code>support@tellaigent.ai</Code> and we'll get back
-                  within one business day.
-                </p>
-              </div>
-              <a
-                href="mailto:support@tellaigent.ai"
-                className="inline-flex items-center gap-1.5 text-[12px] text-blue-200 hover:text-white bg-blue-600 hover:bg-blue-500 rounded-[8px] px-3.5 h-8 font-medium transition-colors self-start sm:self-auto"
-              >
-                Contact support
-                <ChevronRight size={12} />
-              </a>
-            </div>
-          </article>
-        </div>
+        <a
+          // href="https://aifficient.ai/docs"
+          href="#"
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 text-[12px] text-white/60 hover:text-white border border-white/[0.08] hover:border-white/[0.16] bg-white/[0.03] hover:bg-white/[0.05] rounded-[8px] px-3 h-8 transition-colors self-start sm:self-auto"
+        >
+          <ExternalLink size={12} />
+          Full docs site
+        </a>
       </div>
+
+      {/* Body */}
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4 lg:gap-6 items-start">
+        {/* Sidebar nav */}
+        <aside className="lg:sticky lg:top-2 space-y-3">
+          <div className="relative">
+            <Search
+              size={14}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-white/35"
+            />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search topics"
+              className="pl-8 h-9 bg-white/[0.03] border-white/[0.08] text-[13px]"
+            />
+          </div>
+
+          <nav className="rounded-[12px] border border-white/[0.06] bg-white/[0.02] p-1.5 max-h-[260px] lg:max-h-none overflow-y-auto">
+            {filtered.length === 0 ? (
+              <div className="text-[12px] text-white/40 px-3 py-4 text-center">
+                No topics match "{query}".
+              </div>
+            ) : (
+              filtered.map((s) => {
+                const Icon = s.icon;
+                const active = activeId === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => jumpTo(s.id)}
+                    className={cn(
+                      "w-full flex items-center gap-2.5 px-2.5 h-8 rounded-[7px] text-[12.5px] transition-colors text-left",
+                      active
+                        ? "bg-blue-500/10 text-white"
+                        : "text-white/55 hover:text-white/85 hover:bg-white/[0.03]",
+                    )}
+                  >
+                    <Icon
+                      size={13}
+                      className={active ? "text-blue-400" : "text-white/40"}
+                    />
+                    <span className="truncate">{s.title}</span>
+                  </button>
+                );
+              })
+            )}
+          </nav>
+        </aside>
+
+        {/* Article column */}
+        <article className="space-y-6">
+          {(filtered.length === 0 ? SECTIONS : filtered).map((s) => {
+            const Icon = s.icon;
+            return (
+              <section
+                key={s.id}
+                id={`doc-${s.id}`}
+                className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-5 sm:p-6 scroll-mt-4"
+              >
+                <header className="flex items-start gap-3 mb-4">
+                  <span className="inline-flex items-center justify-center w-9 h-9 rounded-[9px] bg-blue-500/10 border border-blue-500/25 text-blue-400 shrink-0">
+                    <Icon size={15} />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-[16px] sm:text-[17px] font-medium text-white">
+                      {s.title}
+                    </h2>
+                    <p className="text-[12.5px] text-white/45 mt-0.5">
+                      {s.blurb}
+                    </p>
+                  </div>
+                </header>
+                {s.body}
+              </section>
+            );
+          })}
+
+          {/* Footer */}
+          <div className="rounded-[12px] border border-blue-500/20 bg-blue-500/[0.04] p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div className="text-[13px] text-white font-medium">
+                Still stuck?
+              </div>
+              <p className="text-[12px] text-white/55 mt-0.5">
+                Email <Code>alex.buckley@aifuturegroup.ai</Code> and we'll get
+                back within one business day.
+              </p>
+            </div>
+            <a
+              href="mailto:alex.buckley@aifuturegroup.ai"
+              className="inline-flex items-center gap-1.5 text-[12px] text-blue-200 hover:text-white bg-blue-600 hover:bg-blue-500 rounded-[8px] px-3.5 h-8 font-medium transition-colors self-start sm:self-auto"
+            >
+              Contact support
+              <ChevronRight size={12} />
+            </a>
+          </div>
+        </article>
+      </div>
+    </div>
   );
 
   if (token) {

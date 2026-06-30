@@ -229,7 +229,7 @@ export default function LeadDrawer({
                   href={lead.linkedin_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[13px] text-violet-300 hover:text-violet-200 transition-colors truncate block"
+                  className="text-[13px] text-violet-600 dark:text-violet-300 hover:text-violet-700 dark:hover:text-violet-200 transition-colors truncate block"
                 >
                   {lead.linkedin_url.replace(/^https?:\/\/(www\.)?/, "")}
                 </a>

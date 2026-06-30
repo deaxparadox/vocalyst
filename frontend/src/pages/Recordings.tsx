@@ -57,19 +57,19 @@ type RecStatus = "completed" | "failed" | "busy" | "no-answer" | "canceled" | st
 const STATUS_STYLES: Record<string, { label: string; className: string }> = {
   completed: {
     label: "Completed",
-    className: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
+    className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
   },
   failed: {
     label: "Failed",
-    className: "bg-red-500/10 text-red-300 border-red-500/20",
+    className: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/20",
   },
   busy: {
     label: "Busy",
-    className: "bg-amber-500/10 text-amber-300 border-amber-500/20",
+    className: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
   },
   "no-answer": {
     label: "No Answer",
-    className: "bg-orange-500/10 text-orange-300 border-orange-500/20",
+    className: "bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/20",
   },
   canceled: {
     label: "Canceled",
@@ -222,7 +222,7 @@ function AudioPlayer({
         {/* Contact info */}
         <div className="flex items-center gap-2.5 min-w-0 flex-shrink-0 w-40">
           <div className="size-8 rounded-full bg-violet-500/15 flex items-center justify-center flex-shrink-0">
-            <Mic size={13} className="text-violet-300" />
+            <Mic size={13} className="text-violet-600 dark:text-violet-300" />
           </div>
           <div className="min-w-0">
             <p className="text-[12px] font-medium text-white truncate">{contactName}</p>
@@ -302,7 +302,7 @@ function AudioPlayer({
       </div>
 
       {playerState === "error" && (
-        <p className="text-center text-[11px] text-red-400 mt-1">
+        <p className="text-center text-[11px] text-red-600 dark:text-red-400 mt-1">
           {loadError ?? "Unable to load recording. The file may be unavailable."}
         </p>
       )}
@@ -437,7 +437,7 @@ export default function Recordings() {
           {/* Error */}
           {!loading && error && (
             <div className="flex flex-col items-center justify-center py-16 gap-2">
-              <p className="text-[13px] text-red-400">{error}</p>
+              <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p>
               <Button
                 variant="outline"
                 size="sm"
@@ -458,7 +458,7 @@ export default function Recordings() {
               </p>
               {query && (
                 <button
-                  className="text-[12px] text-violet-400 hover:underline mt-0.5"
+                  className="text-[12px] text-violet-600 dark:text-violet-400 hover:underline mt-0.5"
                   onClick={() => setQuery("")}
                 >
                   Clear search
@@ -492,7 +492,7 @@ export default function Recordings() {
                         className={cn(
                           "size-7 rounded-full flex items-center justify-center flex-shrink-0 text-[11px] font-semibold",
                           isActive
-                            ? "bg-violet-500/20 text-violet-300"
+                            ? "bg-violet-500/20 text-violet-600 dark:text-violet-300"
                             : "bg-white/[0.06] text-white/50"
                         )}
                       >

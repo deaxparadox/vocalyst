@@ -12,6 +12,7 @@ import {
   Settings as SettingsIcon,
   X,
 } from "lucide-react";
+import { useTheme } from "next-themes";
 import { useMe, canAccessWorkspace, canAccessInsights } from "@/store/me";
 import { useUI } from "@/store/ui";
 import Logo from "@/components/branding/Logo";
@@ -44,6 +45,8 @@ export default function Sidebar() {
   const sidebarOpen = useUI((s) => s.sidebarOpen);
   const closeSidebar = useUI((s) => s.closeSidebar);
   const location = useLocation();
+  const { resolvedTheme } = useTheme();
+  const logoVariant = resolvedTheme === "light" ? "dark" : "light";
 
   // Auto-close the mobile drawer when the route changes so navigation feels
   // like a real native drawer rather than leaving the overlay on top.
@@ -103,7 +106,7 @@ export default function Sidebar() {
         ].join(" ")}
       >
         <div className="sidebar-brand h-[52px] flex items-center justify-between px-5 border-b border-white/[0.05]">
-          <Logo variant="light" to="/dashboard" height={26} />
+          <Logo variant={logoVariant} to="/dashboard" height={26} />
           {/* Mobile close affordance. Hidden on desktop. */}
           <button
             type="button"

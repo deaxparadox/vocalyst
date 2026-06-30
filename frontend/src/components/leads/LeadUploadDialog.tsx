@@ -346,7 +346,7 @@ export default function LeadUploadDialog({ trigger, onImported }: Props) {
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
               <div className="h-9 w-9 shrink-0 rounded-[10px] bg-violet-500/10 border border-violet-500/25 flex items-center justify-center">
-                <FileSpreadsheet size={16} className="text-violet-300" />
+                <FileSpreadsheet size={16} className="text-violet-600 dark:text-violet-300" />
               </div>
               <div className="min-w-0">
                 <DialogTitle className="text-[15px] text-white">
@@ -378,7 +378,7 @@ export default function LeadUploadDialog({ trigger, onImported }: Props) {
 
         {state.kind === "uploading" && (
           <Centered>
-            <Loader2 size={20} className="animate-spin text-violet-300" />
+            <Loader2 size={20} className="animate-spin text-violet-600 dark:text-violet-300" />
             <div className="text-[13px] text-white mt-3">
               Parsing {state.file.name}…
             </div>
@@ -414,7 +414,7 @@ export default function LeadUploadDialog({ trigger, onImported }: Props) {
 
         {state.kind === "committing" && (
           <Centered>
-            <Loader2 size={20} className="animate-spin text-violet-300" />
+            <Loader2 size={20} className="animate-spin text-violet-600 dark:text-violet-300" />
             <div className="text-[13px] text-white mt-3">
               Importing leads…
             </div>
@@ -479,6 +479,7 @@ function DropZone({
   return (
     <div className="p-5 space-y-3">
       <div
+      
         onDragOver={onDragOver}
         onDragEnter={onDragOver}
         onDragLeave={onDragLeave}
@@ -501,7 +502,7 @@ function DropZone({
         )}
       >
         <div className="h-12 w-12 rounded-full bg-violet-500/10 border border-violet-500/25 flex items-center justify-center mb-3">
-          <UploadCloud size={20} className="text-violet-300" />
+          <UploadCloud size={20} className="text-violet-600 dark:text-violet-300" />
         </div>
         <div className="text-[14px] text-white font-medium">
           Drop a CSV file here, or click to browse
@@ -845,7 +846,7 @@ function PreviewRowItem({
           {row.email || row.company || "—"}
         </div>
         {hasErrors && (
-          <div className="mt-1 text-[11px] text-red-300/90 leading-tight flex items-start gap-1">
+          <div className="mt-1 text-[11px] text-red-600/90 dark:text-red-300/90 leading-tight flex items-start gap-1">
             <AlertCircle size={10} className="mt-[3px] shrink-0" />
             <span>{row.errors.join(" · ")}</span>
           </div>
@@ -1059,7 +1060,7 @@ function SegmentationPanel({
                 variant="ghost"
                 size="icon-xs"
                 onClick={() => removeCustomField(idx)}
-                className="text-white/45 hover:text-red-300"
+                className="text-white/45 hover:text-red-600 dark:hover:text-red-300"
               >
                 <X size={11} />
               </Button>
@@ -1094,7 +1095,7 @@ function SidebarSection({
   return (
     <section>
       <div className="flex items-center gap-1.5 mb-1.5">
-        {icon && <span className="text-violet-300/90">{icon}</span>}
+        {icon && <span className="text-violet-600/90 dark:text-violet-300/90">{icon}</span>}
         <h4 className="text-[10.5px] font-medium text-white/55 uppercase tracking-wider">
           {title}
         </h4>
@@ -1167,15 +1168,15 @@ const STATUS_STYLES: Record<
 > = {
   valid: {
     label: "Valid",
-    className: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
+    className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
   },
   duplicate: {
     label: "Duplicate",
-    className: "bg-amber-500/10 text-amber-300 border-amber-500/25",
+    className: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
   },
   invalid: {
     label: "Invalid",
-    className: "bg-red-500/10 text-red-300 border-red-500/25",
+    className: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25",
   },
 };
 
@@ -1204,9 +1205,9 @@ function StatChip({
 }) {
   const tones = {
     neutral: "bg-white/[0.04] text-white/75 border-white/[0.08]",
-    emerald: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-    amber: "bg-amber-500/10 text-amber-300 border-amber-500/20",
-    red: "bg-red-500/10 text-red-300 border-red-500/20",
+    emerald: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
+    amber: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20",
+    red: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/20",
   } as const;
   return (
     <span
@@ -1239,7 +1240,7 @@ function DonePanel({
   return (
     <div className="px-6 py-12 flex flex-col items-center text-center">
       <div className="h-12 w-12 rounded-full bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-3">
-        <CheckCircle2 size={22} className="text-emerald-300" />
+        <CheckCircle2 size={22} className="text-emerald-600 dark:text-emerald-300" />
       </div>
       <div className="text-[15px] text-white font-medium">
         Import complete

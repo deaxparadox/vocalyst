@@ -76,7 +76,7 @@ export default function LeadListStep({ draft, onChange }: Props) {
                 <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${
                   selected ? "bg-violet-600/30" : "bg-white/5"
                 }`}>
-                  <Users size={14} className={selected ? "text-violet-300" : "text-white/40"} />
+                  <Users size={14} className={selected ? "text-violet-600 dark:text-violet-300" : "text-white/40"} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className={`text-[13px] font-medium ${selected ? "text-white" : "text-white/80"}`}>

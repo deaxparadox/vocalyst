@@ -335,6 +335,7 @@ html:not(.dark) [class*="bg-[#07070a]"],
 html:not(.dark) [class*="bg-[#09090b]"],
 html:not(.dark) [class*="bg-[#0a0a0d]"],
 html:not(.dark) [class*="bg-[#0c0c10]"],
+html:not(.dark) [class*="bg-[#0e0e14]"],
 html:not(.dark) [class*="bg-[#0f0f12]"],
 html:not(.dark) [class*="bg-[#0f0f14]"],
 html:not(.dark) [class*="bg-[#111114]"] {
@@ -376,7 +377,9 @@ html:not(.dark) [class*="hover:bg-white/[0.08]"]:hover {
 html:not(.dark) [class*="border-white/[0.04]"],
 html:not(.dark) [class*="border-white/[0.05]"],
 html:not(.dark) [class*="border-white/[0.06]"],
+html:not(.dark) [class*="border-white/[0.07]"],
 html:not(.dark) [class*="border-white/[0.08]"],
+html:not(.dark) [class*="border-white/[0.09]"],
 html:not(.dark) [class*="border-white/[0.1]"],
 html:not(.dark) [class*="border-white/[0.12]"] {
   border-color: rgb(0 0 0 / 0.12) !important;
@@ -384,6 +387,7 @@ html:not(.dark) [class*="border-white/[0.12]"] {
 
 /* Hover border variants */
 html:not(.dark) [class*="hover:border-white/[0.12]"]:hover,
+html:not(.dark) [class*="hover:border-white/[0.15]"]:hover,
 html:not(.dark) [class*="hover:border-white/[0.16]"]:hover,
 html:not(.dark) [class*="hover:border-white/[0.2]"]:hover {
   border-color: rgb(0 0 0 / 0.22) !important;
@@ -455,3 +459,169 @@ html:not(.dark) h3.text-white {
 html:not(.dark) .animate-pulse[class*="bg-white"] {
   background-color: rgb(0 0 0 / 0.07) !important;
 }
+
+/* ── Additional dark hex backgrounds not covered above (safety net) ──────── */
+html:not(.dark) [class*="bg-[#0a0a0f]"],
+html:not(.dark) [class*="bg-[#0d0d14]"],
+html:not(.dark) [class*="bg-[#0f0f17]"],
+html:not(.dark) [class*="bg-[#12121a]"],
+html:not(.dark) [class*="bg-[#18181f]"],
+html:not(.dark) [class*="bg-[#1a1a2e]"] {
+  background-color: var(--color-card, #ffffff) !important;
+}
+
+/* ── Non-bracket white-alpha shorthand utilities ─────────────────────────── */
+/* These are the forms bg-white/5, border-white/10 WITHOUT brackets.          */
+/* The existing remap only covers bg-white/[0.05] etc. (bracket notation).    */
+html:not(.dark) [class~="bg-white/5"] {
+  background-color: rgb(0 0 0 / 0.04) !important;
+}
+html:not(.dark) [class~="bg-white/8"] {
+  background-color: rgb(0 0 0 / 0.05) !important;
+}
+html:not(.dark) [class~="bg-white/10"] {
+  background-color: rgb(0 0 0 / 0.06) !important;
+}
+html:not(.dark) [class~="bg-white/15"] {
+  background-color: rgb(0 0 0 / 0.08) !important;
+}
+html:not(.dark) [class~="border-white/5"],
+html:not(.dark) [class~="border-white/8"],
+html:not(.dark) [class~="border-white/10"] {
+  border-color: rgb(0 0 0 / 0.12) !important;
+}
+html:not(.dark) [class~="border-white/15"],
+html:not(.dark) [class~="border-white/20"] {
+  border-color: rgb(0 0 0 / 0.18) !important;
+}
+
+/* Hover variants for non-bracket shorthand */
+html:not(.dark) [class~="hover:bg-white/5"]:hover {
+  background-color: rgb(0 0 0 / 0.04) !important;
+}
+html:not(.dark) [class~="hover:bg-white/10"]:hover {
+  background-color: rgb(0 0 0 / 0.06) !important;
+}
+html:not(.dark) [class~="hover:bg-white/15"]:hover {
+  background-color: rgb(0 0 0 / 0.08) !important;
+}
+
+/* ── Landing page: always-dark scope ────────────────────────────────────────
+ *
+ * Home.tsx root div carries `lp` class to mark the always-dark landing page.
+ * These rules undo the `html:not(.dark) …` compensating overrides above so
+ * the intentionally dark landing page renders correctly in both themes.
+ *
+ * Equal specificity as the compensating rules (both 0,2,1 with !important),
+ * so the last declaration in source order wins — these rules appear after the
+ * compensating block and therefore take precedence.
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+/* Solid white text --------------------------------------------------------- */
+html :is(.lp, .lp *).text-white { color: white !important; }
+
+/* Headings: compensating rules add element specificity (0,2,2), match it */
+html .lp h1.text-white,
+html .lp h2.text-white,
+html .lp h3.text-white { color: white !important; }
+
+/* White-alpha text variants ------------------------------------------------ */
+html :is(.lp, .lp *)[class*="text-white/12"] { color: rgb(255 255 255 / 0.12) !important; }
+html :is(.lp, .lp *)[class*="text-white/15"] { color: rgb(255 255 255 / 0.15) !important; }
+html :is(.lp, .lp *)[class*="text-white/20"] { color: rgb(255 255 255 / 0.20) !important; }
+html :is(.lp, .lp *)[class*="text-white/25"] { color: rgb(255 255 255 / 0.25) !important; }
+html :is(.lp, .lp *)[class*="text-white/30"] { color: rgb(255 255 255 / 0.30) !important; }
+html :is(.lp, .lp *)[class*="text-white/35"] { color: rgb(255 255 255 / 0.35) !important; }
+html :is(.lp, .lp *)[class*="text-white/40"] { color: rgb(255 255 255 / 0.40) !important; }
+html :is(.lp, .lp *)[class*="text-white/45"] { color: rgb(255 255 255 / 0.45) !important; }
+html :is(.lp, .lp *)[class*="text-white/50"] { color: rgb(255 255 255 / 0.50) !important; }
+html :is(.lp, .lp *)[class*="text-white/55"] { color: rgb(255 255 255 / 0.55) !important; }
+html :is(.lp, .lp *)[class*="text-white/60"] { color: rgb(255 255 255 / 0.60) !important; }
+html :is(.lp, .lp *)[class*="text-white/65"] { color: rgb(255 255 255 / 0.65) !important; }
+html :is(.lp, .lp *)[class*="text-white/70"] { color: rgb(255 255 255 / 0.70) !important; }
+html :is(.lp, .lp *)[class*="text-white/75"] { color: rgb(255 255 255 / 0.75) !important; }
+html :is(.lp, .lp *)[class*="text-white/80"] { color: rgb(255 255 255 / 0.80) !important; }
+html :is(.lp, .lp *)[class*="text-white/85"] { color: rgb(255 255 255 / 0.85) !important; }
+html :is(.lp, .lp *)[class*="text-white/90"] { color: rgb(255 255 255 / 0.90) !important; }
+html :is(.lp, .lp *)[class*="text-white/95"] { color: rgb(255 255 255 / 0.95) !important; }
+
+/* White-alpha backgrounds — bracket notation ------------------------------- */
+html :is(.lp, .lp *)[class*="bg-white/[0.02]"],
+html :is(.lp, .lp *)[class*="bg-white/[0.025]"],
+html :is(.lp, .lp *)[class*="bg-white/[0.03]"]  { background-color: rgb(255 255 255 / 0.025) !important; }
+html :is(.lp, .lp *)[class*="bg-white/[0.04]"],
+html :is(.lp, .lp *)[class*="bg-white/[0.05]"],
+html :is(.lp, .lp *)[class*="bg-white/[0.06]"]  { background-color: rgb(255 255 255 / 0.04)  !important; }
+html :is(.lp, .lp *)[class*="bg-white/[0.08]"],
+html :is(.lp, .lp *)[class*="bg-white/[0.1]"],
+html :is(.lp, .lp *)[class*="bg-white/[0.12]"]  { background-color: rgb(255 255 255 / 0.08)  !important; }
+
+/* White-alpha backgrounds — shorthand -------------------------------------- */
+html :is(.lp, .lp *)[class~="bg-white/5"]  { background-color: rgb(255 255 255 / 0.05)  !important; }
+html :is(.lp, .lp *)[class~="bg-white/8"]  { background-color: rgb(255 255 255 / 0.08)  !important; }
+html :is(.lp, .lp *)[class~="bg-white/10"] { background-color: rgb(255 255 255 / 0.10)  !important; }
+html :is(.lp, .lp *)[class~="bg-white/15"] { background-color: rgb(255 255 255 / 0.15)  !important; }
+
+/* Hover backgrounds -------------------------------------------------------- */
+html :is(.lp, .lp *)[class*="hover:bg-white/[0.03]"]:hover,
+html :is(.lp, .lp *)[class*="hover:bg-white/[0.04]"]:hover,
+html :is(.lp, .lp *)[class*="hover:bg-white/[0.05]"]:hover,
+html :is(.lp, .lp *)[class*="hover:bg-white/[0.06]"]:hover,
+html :is(.lp, .lp *)[class*="hover:bg-white/[0.08]"]:hover { background-color: rgb(255 255 255 / 0.07)  !important; }
+html :is(.lp, .lp *)[class~="hover:bg-white/5"]:hover      { background-color: rgb(255 255 255 / 0.05)  !important; }
+html :is(.lp, .lp *)[class~="hover:bg-white/10"]:hover     { background-color: rgb(255 255 255 / 0.10)  !important; }
+html :is(.lp, .lp *)[class~="hover:bg-white/15"]:hover     { background-color: rgb(255 255 255 / 0.15)  !important; }
+
+/* White-alpha borders — bracket notation ----------------------------------- */
+html :is(.lp, .lp *)[class*="border-white/[0.04]"],
+html :is(.lp, .lp *)[class*="border-white/[0.05]"],
+html :is(.lp, .lp *)[class*="border-white/[0.06]"],
+html :is(.lp, .lp *)[class*="border-white/[0.07]"],
+html :is(.lp, .lp *)[class*="border-white/[0.08]"],
+html :is(.lp, .lp *)[class*="border-white/[0.1]"],
+html :is(.lp, .lp *)[class*="border-white/[0.12]"] { border-color: rgb(255 255 255 / 0.08) !important; }
+
+/* White-alpha borders — shorthand ------------------------------------------ */
+html :is(.lp, .lp *)[class~="border-white/5"],
+html :is(.lp, .lp *)[class~="border-white/8"],
+html :is(.lp, .lp *)[class~="border-white/10"] { border-color: rgb(255 255 255 / 0.10) !important; }
+html :is(.lp, .lp *)[class~="border-white/15"],
+html :is(.lp, .lp *)[class~="border-white/20"] { border-color: rgb(255 255 255 / 0.20) !important; }
+
+/* Hover borders ------------------------------------------------------------ */
+html :is(.lp, .lp *)[class*="hover:border-white/[0.12]"]:hover,
+html :is(.lp, .lp *)[class*="hover:border-white/[0.16]"]:hover,
+html :is(.lp, .lp *)[class*="hover:border-white/[0.2]"]:hover  { border-color: rgb(255 255 255 / 0.20) !important; }
+
+/* Form inputs: restore white text and placeholder -------------------------- */
+html .lp input,
+html .lp textarea,
+html .lp select {
+  color: white !important;
+}
+html .lp input::placeholder,
+html .lp textarea::placeholder {
+  color: rgb(255 255 255 / 0.30) !important;
+}
+
+/* ── Wizard header: always-dark scope ───────────────────────────────────────
+ *
+ * The Campaign Wizard header carries `wiz-hdr` to mark its always-dark
+ * gradient area. These rules undo the compensating overrides so white text
+ * stays white on the dark gradient background in both Light and Dark themes.
+ *
+ * Same specificity (0,2,1) as the compensating rules; placed after them so
+ * last-declaration-wins applies.
+ * ─────────────────────────────────────────────────────────────────────────── */
+html :is(.wiz-hdr, .wiz-hdr *).text-white { color: white !important; }
+html .wiz-hdr h1.text-white,
+html .wiz-hdr h2.text-white,
+html .wiz-hdr h3.text-white { color: white !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="text-white/20"] { color: rgb(255 255 255 / 0.20) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="text-white/25"] { color: rgb(255 255 255 / 0.25) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="text-white/70"] { color: rgb(255 255 255 / 0.70) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="hover:text-white/70"]:hover { color: rgb(255 255 255 / 0.70) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="bg-white/[0.06]"] { background-color: rgb(255 255 255 / 0.06) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="hover:bg-white/[0.06]"]:hover { background-color: rgb(255 255 255 / 0.06) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="border-white/[0.10]"] { border-color: rgb(255 255 255 / 0.10) !important; }
+html :is(.wiz-hdr, .wiz-hdr *)[class*="bg-white/[0.07]"] { background-color: rgb(255 255 255 / 0.07) !important; }

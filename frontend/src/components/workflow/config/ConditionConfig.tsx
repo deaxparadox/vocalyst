@@ -29,26 +29,26 @@ export default function ConditionConfigPanel({ config, onChange }: Props) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
-        <Label className="text-white/70 text-xs uppercase tracking-widest">Condition</Label>
+        <Label className="text-muted-foreground text-xs uppercase tracking-widest">Condition</Label>
         <Select
           value={config.condition_type}
           onValueChange={(v) =>
             onChange({ ...config, condition_type: v as ConditionConfig["condition_type"] })
           }
         >
-          <SelectTrigger className="bg-white/5 border-white/10 text-white text-sm">
+          <SelectTrigger className="text-sm">
             <SelectValue placeholder="Select condition…" />
           </SelectTrigger>
-          <SelectContent className="bg-[#1a1a2e] border-white/10">
+          <SelectContent className="bg-popover border-border">
             {CONDITION_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value} className="text-white focus:bg-white/10">
+              <SelectItem key={opt.value} value={opt.value} className="text-popover-foreground focus:bg-muted">
                 {opt.label}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         {selected && (
-          <p className="text-white/30 text-[11px]">
+          <p className="text-muted-foreground text-[11px]">
             {selected.description} The TRUE branch fires when this condition is met; FALSE otherwise.
           </p>
         )}
@@ -57,7 +57,7 @@ export default function ConditionConfigPanel({ config, onChange }: Props) {
       {/* Window minutes — shown for EMAIL_REPLIED and NEGATIVE_REPLY */}
       {(config.condition_type === "EMAIL_REPLIED" || config.condition_type === "NEGATIVE_REPLY") && (
         <div className="flex flex-col gap-1.5">
-          <Label className="text-white/70 text-xs uppercase tracking-widest">
+          <Label className="text-muted-foreground text-xs uppercase tracking-widest">
             Reply window (minutes)
           </Label>
           <Input
@@ -71,9 +71,9 @@ export default function ConditionConfigPanel({ config, onChange }: Props) {
                 window_minutes: Math.max(1, parseInt(e.target.value, 10) || 5),
               })
             }
-            className="bg-white/5 border-white/10 text-white text-sm w-24"
+            className="text-sm w-24"
           />
-          <p className="text-white/30 text-[11px]">
+          <p className="text-muted-foreground text-[11px]">
             Replies arriving within this many minutes of the email being sent
             will trigger the TRUE branch.
           </p>

@@ -43,12 +43,12 @@ export default function WorkflowToolbar({
     <>
       {/* Campaign context */}
       {campaignName && (
-        <span className="text-[13px] text-white/50 truncate max-w-[200px]">
+        <span className="text-[13px] text-muted-foreground truncate max-w-[200px]">
           {campaignName}
         </span>
       )}
-      {campaignName && <span className="text-white/20 text-xs">/</span>}
-      <span className="text-[13px] text-white/80 font-medium">
+      {campaignName && <span className="text-foreground/20 text-xs">/</span>}
+      <span className="text-[13px] text-foreground/80 font-medium">
         Workflow Builder
       </span>
 
@@ -81,7 +81,7 @@ export default function WorkflowToolbar({
           variant="ghost"
           size="sm"
           onClick={onOpenTemplates}
-          className="text-white/60 hover:text-white text-[12px] h-7"
+          className="text-muted-foreground hover:text-foreground text-[12px] h-7"
         >
           <LayoutTemplate size={12} className="mr-1" />
           Templates
@@ -92,7 +92,7 @@ export default function WorkflowToolbar({
           variant="ghost"
           size="sm"
           onClick={onOpenHistory}
-          className="text-white/60 hover:text-white text-[12px] h-7"
+          className="text-muted-foreground hover:text-foreground text-[12px] h-7"
         >
           <History size={12} className="mr-1" />
           History
@@ -104,7 +104,7 @@ export default function WorkflowToolbar({
           size="sm"
           onClick={onValidate}
           disabled={validating || saving}
-          className="text-white/60 hover:text-white text-[12px] h-7"
+          className="text-muted-foreground hover:text-foreground text-[12px] h-7"
         >
           {validating ? (
             <Loader2 size={12} className="animate-spin mr-1" />
@@ -145,7 +145,7 @@ export function ValidationPanel({
   if (!validation.errors.length && !validation.warnings.length) return null;
 
   return (
-    <div className="border-b border-white/[0.07] bg-[#0f0f17] px-4 py-2 space-y-1 shrink-0">
+    <div className="border-b border-border bg-muted/50 px-4 py-2 space-y-1 shrink-0">
       {validation.errors.map((e, i) => (
         <div key={i} className="flex items-start gap-1.5 text-[12px] text-rose-400">
           <XCircle size={12} className="mt-0.5 shrink-0" />
@@ -160,7 +160,7 @@ export function ValidationPanel({
       ))}
       <button
         onClick={onDismiss}
-        className="text-[11px] text-white/30 hover:text-white/60 mt-0.5"
+        className="text-[11px] text-muted-foreground hover:text-foreground mt-0.5"
       >
         Dismiss
       </button>

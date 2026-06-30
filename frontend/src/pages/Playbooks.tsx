@@ -582,7 +582,7 @@ export default function Playbooks() {
 
               {/* Card: How it sounds */}
               <Card
-                icon={<MessageCircleHeart size={14} className="text-violet-300" />}
+                icon={<MessageCircleHeart size={14} className="text-violet-600 dark:text-violet-300" />}
                 title="How the agent sounds"
                 subtitle="Pick the tone and what it says first."
               >
@@ -643,7 +643,7 @@ export default function Playbooks() {
 
               {/* Card: Company introduction */}
               <Card
-                icon={<Building2 size={14} className="text-violet-300" />}
+                icon={<Building2 size={14} className="text-violet-600 dark:text-violet-300" />}
                 title="Company Introduction"
                 subtitle="How the AI introduces your company on every call."
               >
@@ -656,7 +656,7 @@ export default function Playbooks() {
 
               {/* Card: Voice settings */}
               <Card
-                icon={<Volume2 size={14} className="text-violet-300" />}
+                icon={<Volume2 size={14} className="text-violet-600 dark:text-violet-300" />}
                 title="Voice Settings"
                 subtitle="Choose the voice the agent speaks with on calls."
               >
@@ -669,7 +669,7 @@ export default function Playbooks() {
 
               {/* Card: Qualification */}
               <Card
-                icon={<Users size={14} className="text-violet-300" />}
+                icon={<Users size={14} className="text-violet-600 dark:text-violet-300" />}
                 title="Qualification framework"
                 subtitle="What the agent should learn during the call."
               >
@@ -699,7 +699,7 @@ export default function Playbooks() {
                           {selected && (
                             <CircleCheck
                               size={14}
-                              className="text-violet-300"
+                              className="text-violet-600 dark:text-violet-300"
                             />
                           )}
                         </div>
@@ -724,7 +724,7 @@ export default function Playbooks() {
 
               {/* Card: Objection handling */}
               <Card
-                icon={<ShieldAlert size={14} className="text-violet-300" />}
+                icon={<ShieldAlert size={14} className="text-violet-600 dark:text-violet-300" />}
                 title="Objection Handling"
                 subtitle="How the AI responds when prospects push back."
               >

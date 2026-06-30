@@ -52,7 +52,7 @@ export default function VersionCard({ version, isCurrent, onClick }: Props) {
             Version {version.version}
           </span>
           {isCurrent && (
-            <span className="text-[9px] px-1.5 py-0.5 rounded border border-violet-700/40 bg-violet-900/30 text-violet-400 uppercase tracking-widest">
+            <span className="text-[9px] px-1.5 py-0.5 rounded border border-violet-300 dark:border-violet-700/40 bg-violet-100 dark:bg-violet-900/30 text-violet-600 dark:text-violet-400 uppercase tracking-widest">
               Current
             </span>
           )}

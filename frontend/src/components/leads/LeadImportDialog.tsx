@@ -257,7 +257,7 @@ export default function LeadImportDialog({
         <DialogHeader className="px-5 pt-5 pb-4 border-b border-white/[0.06]">
           <div className="flex items-start gap-3">
             <div className="h-9 w-9 shrink-0 rounded-[10px] bg-violet-500/10 border border-violet-500/25 flex items-center justify-center">
-              <Upload size={16} className="text-violet-300" />
+              <Upload size={16} className="text-violet-600 dark:text-violet-300" />
             </div>
             <div>
               <DialogTitle className="text-[15px] text-white">
@@ -521,7 +521,7 @@ function PreviewStep({
       {/* File info + change link */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2 min-w-0 text-[12px]">
-          <FileText size={13} className="text-violet-300 shrink-0" />
+          <FileText size={13} className="text-violet-600 dark:text-violet-300 shrink-0" />
           <span className="text-white/80 truncate">{file.name}</span>
           <span className="text-white/35 shrink-0">
             · {(file.size / 1024).toFixed(1)} KB
@@ -530,7 +530,7 @@ function PreviewStep({
         <button
           type="button"
           onClick={onChangeFile}
-          className="flex items-center gap-1 text-[11px] text-white/40 hover:text-violet-300 transition-colors shrink-0 ml-3"
+          className="flex items-center gap-1 text-[11px] text-white/40 hover:text-violet-600 dark:hover:text-violet-300 transition-colors shrink-0 ml-3"
         >
           <ArrowLeft size={11} />
           Change file
@@ -578,7 +578,7 @@ function PreviewStep({
               </select>
             )}
             {importMode === "existing" && selectedExistingId === "__none__" && (
-              <p className="text-[11px] text-amber-300/80 flex items-center gap-1">
+              <p className="text-[11px] text-amber-600/80 dark:text-amber-300/80 flex items-center gap-1">
                 <AlertCircle size={10} />
                 Select a list to continue.
               </p>
@@ -615,7 +615,7 @@ function PreviewStep({
               />
             )}
             {importMode === "new" && newListName.trim() === "" && (
-              <p className="text-[11px] text-amber-300/80 flex items-center gap-1">
+              <p className="text-[11px] text-amber-600/80 dark:text-amber-300/80 flex items-center gap-1">
                 <AlertCircle size={10} />
                 Enter a name for the new list.
               </p>
@@ -816,10 +816,10 @@ function DoneStep({ result }: { result: ImportResult }) {
     <div className="px-5 py-5 space-y-3">
       <div className="grid grid-cols-2 gap-2">
         <div className="rounded-[8px] border border-emerald-500/20 bg-emerald-500/5 p-3 text-center">
-          <p className="text-[22px] font-bold text-emerald-300">
+          <p className="text-[22px] font-bold text-emerald-700 dark:text-emerald-300">
             {result.imported}
           </p>
-          <p className="text-[11px] text-emerald-300/70 mt-0.5">Imported</p>
+          <p className="text-[11px] text-emerald-700/70 dark:text-emerald-300/70 mt-0.5">Imported</p>
         </div>
         <div className="rounded-[8px] border border-white/[0.07] bg-white/[0.02] p-3 text-center">
           <p className="text-[22px] font-bold text-white/60">
@@ -857,14 +857,14 @@ function DoneStep({ result }: { result: ImportResult }) {
       )}
 
       {result.imported === 0 && result.skipped > 0 && (
-        <div className="flex items-center gap-2 rounded-[8px] border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 text-[12px] text-amber-300/80">
+        <div className="flex items-center gap-2 rounded-[8px] border border-amber-500/20 bg-amber-500/5 px-3 py-2.5 text-[12px] text-amber-600/80 dark:text-amber-300/80">
           <AlertCircle size={13} className="shrink-0" />
           All rows were skipped. Check the error details above.
         </div>
       )}
 
       {result.imported > 0 && (
-        <div className="flex items-center gap-2 rounded-[8px] border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-[12px] text-emerald-300/80">
+        <div className="flex items-center gap-2 rounded-[8px] border border-emerald-500/20 bg-emerald-500/5 px-3 py-2.5 text-[12px] text-emerald-700/80 dark:text-emerald-300/80">
           <CheckCircle2 size={13} className="shrink-0" />
           {result.imported} lead{result.imported === 1 ? "" : "s"} added to your pipeline.
         </div>
@@ -880,7 +880,7 @@ function DoneStep({ result }: { result: ImportResult }) {
 function SpinnerState({ label }: { label: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 gap-3">
-      <Loader2 size={26} className="animate-spin text-violet-400" />
+      <Loader2 size={26} className="animate-spin text-violet-600 dark:text-violet-400" />
       <p className="text-[13px] text-white/50">{label}</p>
     </div>
   );
@@ -892,15 +892,15 @@ const ROW_STATUS: Record<
 > = {
   valid: {
     label: "Valid",
-    className: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
+    className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
   },
   invalid: {
     label: "Invalid",
-    className: "bg-red-500/10 text-red-300 border-red-500/25",
+    className: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25",
   },
   duplicate: {
     label: "Duplicate",
-    className: "bg-amber-500/10 text-amber-300 border-amber-500/25",
+    className: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
   },
 };
 

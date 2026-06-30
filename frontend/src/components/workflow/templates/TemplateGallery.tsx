@@ -45,12 +45,12 @@ export default function TemplateGallery({ templates, loading, error, onSelect }:
     <div className="flex flex-col gap-4 h-full">
       {/* Search */}
       <div className="relative shrink-0">
-        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/30" />
+        <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search templates…"
-          className="pl-8 bg-white/5 border-white/10 text-white placeholder:text-white/25 text-sm"
+          className="pl-8 text-sm"
         />
       </div>
 
@@ -63,7 +63,7 @@ export default function TemplateGallery({ templates, loading, error, onSelect }:
             className={`px-3 py-1 rounded text-[11px] font-medium transition-colors ${
               activeTab === tab
                 ? "bg-violet-600 text-white"
-                : "text-white/40 hover:text-white/70 hover:bg-white/5"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
             }`}
           >
             {tab}
@@ -74,21 +74,21 @@ export default function TemplateGallery({ templates, loading, error, onSelect }:
       {/* Content */}
       <div className="flex-1 overflow-y-auto">
         {loading && (
-          <div className="flex items-center justify-center h-40 gap-2 text-white/40">
+          <div className="flex items-center justify-center h-40 gap-2 text-muted-foreground">
             <Loader2 size={16} className="animate-spin" />
             <span className="text-sm">Loading templates…</span>
           </div>
         )}
 
         {!loading && error && (
-          <div className="flex items-center justify-center h-40 gap-2 text-rose-400/70">
+          <div className="flex items-center justify-center h-40 gap-2 text-rose-500 dark:text-rose-400/70">
             <AlertCircle size={16} />
             <span className="text-sm">{error}</span>
           </div>
         )}
 
         {!loading && !error && filtered.length === 0 && (
-          <div className="flex items-center justify-center h-40 text-white/30 text-sm">
+          <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
             No templates match your search.
           </div>
         )}

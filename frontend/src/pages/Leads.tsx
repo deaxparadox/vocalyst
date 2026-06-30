@@ -74,23 +74,23 @@ const STATUS_CONFIG: Record<
 > = {
   new: {
     label: "New",
-    className: "bg-sky-500/10 text-sky-300 border-sky-500/25",
+    className: "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25",
   },
   contacted: {
     label: "Contacted",
-    className: "bg-amber-500/10 text-amber-300 border-amber-500/25",
+    className: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25",
   },
   qualified: {
     label: "Qualified",
-    className: "bg-violet-500/10 text-violet-300 border-violet-500/25",
+    className: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25",
   },
   converted: {
     label: "Converted",
-    className: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
+    className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
   },
   lost: {
     label: "Lost",
-    className: "bg-red-500/10 text-red-300 border-red-500/25",
+    className: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25",
   },
 };
 
@@ -346,7 +346,7 @@ export default function Leads() {
                     className={cn(
                       "px-2.5 h-7 rounded-[7px] text-[12px] transition-colors border",
                       active
-                        ? "bg-violet-500/15 text-violet-200 border-violet-500/30"
+                        ? "bg-violet-500/15 text-violet-700 dark:text-violet-200 border-violet-500/30"
                         : "text-white/50 hover:text-white/85 hover:bg-white/[0.04] border-transparent"
                     )}
                   >
@@ -659,10 +659,10 @@ function StatCard({
   accent: "violet" | "sky" | "amber" | "emerald";
 }) {
   const cls = {
-    violet: "text-violet-300 bg-violet-500/10 border-violet-500/20",
-    sky: "text-sky-300 bg-sky-500/10 border-sky-500/20",
-    amber: "text-amber-300 bg-amber-500/10 border-amber-500/20",
-    emerald: "text-emerald-300 bg-emerald-500/10 border-emerald-500/20",
+    violet: "text-violet-600 dark:text-violet-300 bg-violet-500/10 border-violet-500/20",
+    sky: "text-sky-600 dark:text-sky-300 bg-sky-500/10 border-sky-500/20",
+    amber: "text-amber-600 dark:text-amber-300 bg-amber-500/10 border-amber-500/20",
+    emerald: "text-emerald-600 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20",
   } as const;
   return (
     <div className="rounded-[10px] border border-white/[0.06] bg-white/[0.02] p-4 flex items-center gap-3">

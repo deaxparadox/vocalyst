@@ -167,7 +167,7 @@ export default function ObjectionHandling({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="text-rose-200/80"
+                    className="text-rose-600/80 dark:text-rose-200/80"
                     onClick={() => {
                       onChange(objections.filter((_, j) => j !== i));
                       setOpenIndex(null);

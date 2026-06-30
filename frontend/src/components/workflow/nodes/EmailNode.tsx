@@ -10,14 +10,14 @@ export default function EmailNode({ data, selected }: NodeProps<Node<NodeData>>)
       <BaseNode
         header={
           <>
-            <Mail size={13} className="text-violet-300" />
-            <span className="text-[11px] font-bold uppercase tracking-widest text-violet-200">
+            <Mail size={13} className="text-violet-600 dark:text-violet-300" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-violet-700 dark:text-violet-200">
               Email
             </span>
           </>
         }
-        headerClass="bg-violet-950/70 border-b border-violet-800/60"
-        borderClass="border-violet-700/60"
+        headerClass="bg-violet-100 dark:bg-violet-950/70 border-b border-violet-200 dark:border-violet-800/60"
+        borderClass="border-violet-300 dark:border-violet-700/60"
         label={data.label as string | undefined}
         selected={selected}
       />

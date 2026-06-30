@@ -98,9 +98,9 @@ export default function TemplateSelector({ open, hasExistingNodes, onClose, onAp
         open={open && stage !== "preview" && stage !== "confirm"}
         onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}
       >
-        <DialogContent className="max-w-3xl h-[80vh] flex flex-col bg-[#0d0d14] border-white/[0.08] text-white">
+        <DialogContent className="max-w-3xl h-[80vh] flex flex-col bg-popover border-border text-popover-foreground">
           <DialogHeader className="shrink-0">
-            <DialogTitle className="text-white text-base">
+            <DialogTitle className="text-popover-foreground text-base">
               Workflow Templates
             </DialogTitle>
           </DialogHeader>
@@ -127,10 +127,10 @@ export default function TemplateSelector({ open, hasExistingNodes, onClose, onAp
 
       {/* Confirm replace dialog */}
       <AlertDialog open={stage === "confirm"}>
-        <AlertDialogContent className="bg-[#0d0d14] border-white/[0.08] text-white">
+        <AlertDialogContent className="bg-popover border-border text-popover-foreground">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-white">Replace current workflow?</AlertDialogTitle>
-            <AlertDialogDescription className="text-white/50">
+            <AlertDialogTitle className="text-popover-foreground">Replace current workflow?</AlertDialogTitle>
+            <AlertDialogDescription className="text-muted-foreground">
               This will replace all existing nodes and connections with the template.
               You can still cancel without saving.
             </AlertDialogDescription>
@@ -138,7 +138,7 @@ export default function TemplateSelector({ open, hasExistingNodes, onClose, onAp
           <AlertDialogFooter>
             <AlertDialogCancel
               onClick={handleBackToGallery}
-              className="bg-transparent border-white/10 text-white/60 hover:text-white hover:bg-white/5"
+              className="bg-transparent border-border text-muted-foreground hover:text-foreground hover:bg-muted"
             >
               Cancel
             </AlertDialogCancel>

@@ -106,7 +106,7 @@ export default function PlaybookFieldEditor({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-[12px] font-medium text-white/70 flex items-center gap-1.5">
-            <Target size={13} className="text-violet-300" />
+            <Target size={13} className="text-violet-600 dark:text-violet-300" />
             Things to discover ({fields.length})
           </div>
           <p className="text-[11px] text-white/40 mt-0.5">
@@ -135,7 +135,7 @@ export default function PlaybookFieldEditor({
       </div>
 
       {mismatched && (
-        <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-[8px] px-3 py-2">
+        <p className="text-[11px] text-amber-700/90 dark:text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-[8px] px-3 py-2">
           These fields don&apos;t match {framework} defaults. Load defaults or
           edit manually, then save.
         </p>
@@ -174,7 +174,7 @@ export default function PlaybookFieldEditor({
                       {f.display_name}
                     </span>
                     {f.required && (
-                      <span className="text-[10px] uppercase tracking-wider rounded-full border border-amber-400/25 bg-amber-500/10 text-amber-200 px-1.5 py-0.5">
+                      <span className="text-[10px] uppercase tracking-wider rounded-full border border-amber-400/25 bg-amber-500/10 text-amber-700 dark:text-amber-200 px-1.5 py-0.5">
                         Required
                       </span>
                     )}
@@ -203,7 +203,7 @@ export default function PlaybookFieldEditor({
                         removeField(index);
                       }
                     }}
-                    className="text-red-400/70 hover:text-red-300 p-1 rounded cursor-pointer"
+                    className="text-red-600/70 dark:text-red-400/70 hover:text-red-700 dark:hover:text-red-300 p-1 rounded cursor-pointer"
                   >
                     <Trash2 size={13} />
                   </span>

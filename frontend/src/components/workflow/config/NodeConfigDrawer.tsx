@@ -45,12 +45,12 @@ const DEFAULTS: Record<string, NodeConfig> = {
 };
 
 const NODE_META: Record<string, { icon: React.ElementType; label: string; color: string }> = {
-  EMAIL: { icon: Mail, label: "Email", color: "text-violet-300" },
-  CALL: { icon: Phone, label: "Call", color: "text-indigo-300" },
-  WAIT: { icon: Clock, label: "Wait", color: "text-amber-300" },
-  CONDITION: { icon: GitBranch, label: "Condition", color: "text-yellow-300" },
-  LINKEDIN: { icon: Briefcase, label: "LinkedIn", color: "text-sky-300" },
-  STOP: { icon: StopCircle, label: "Stop", color: "text-rose-300" },
+  EMAIL: { icon: Mail, label: "Email", color: "text-violet-500 dark:text-violet-300" },
+  CALL: { icon: Phone, label: "Call", color: "text-indigo-500 dark:text-indigo-300" },
+  WAIT: { icon: Clock, label: "Wait", color: "text-amber-500 dark:text-amber-300" },
+  CONDITION: { icon: GitBranch, label: "Condition", color: "text-yellow-500 dark:text-yellow-300" },
+  LINKEDIN: { icon: Briefcase, label: "LinkedIn", color: "text-sky-500 dark:text-sky-300" },
+  STOP: { icon: StopCircle, label: "Stop", color: "text-rose-500 dark:text-rose-300" },
 };
 
 interface Props {
@@ -71,16 +71,16 @@ export default function NodeConfigDrawer({ node, onClose, onConfigChange }: Prop
   }
 
   return (
-    <div className="w-80 shrink-0 flex flex-col border-l border-white/[0.07] bg-[#0d0d14] overflow-hidden animate-in slide-in-from-right-4 duration-200">
+    <div className="w-80 shrink-0 flex flex-col border-l border-border bg-card overflow-hidden animate-in slide-in-from-right-4 duration-200">
       {/* Header */}
-      <div className="flex items-center gap-2 px-4 py-3 border-b border-white/[0.07] shrink-0">
-        <Icon size={14} className={meta?.color ?? "text-white/60"} />
-        <span className="text-[12px] font-bold uppercase tracking-widest text-white/80 flex-1">
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-border shrink-0">
+        <Icon size={14} className={meta?.color ?? "text-muted-foreground"} />
+        <span className="text-[12px] font-bold uppercase tracking-widest text-foreground/80 flex-1">
           {meta?.label ?? nodeType} Config
         </span>
         <button
           onClick={onClose}
-          className="text-white/30 hover:text-white/70 transition-colors p-0.5 rounded"
+          className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded"
           aria-label="Close config panel"
         >
           <X size={14} />
@@ -88,9 +88,9 @@ export default function NodeConfigDrawer({ node, onClose, onConfigChange }: Prop
       </div>
 
       {/* Node label */}
-      <div className="px-4 py-2 border-b border-white/[0.05] shrink-0">
-        <p className="text-white/40 text-[11px]">
-          <span className="text-white/20">ID: </span>
+      <div className="px-4 py-2 border-b border-border shrink-0">
+        <p className="text-muted-foreground text-[11px]">
+          <span className="text-muted-foreground/60">ID: </span>
           <span className="font-mono">{node.id}</span>
         </p>
       </div>
@@ -131,8 +131,8 @@ export default function NodeConfigDrawer({ node, onClose, onConfigChange }: Prop
       </div>
 
       {/* Footer hint */}
-      <div className="px-4 py-3 border-t border-white/[0.05] shrink-0">
-        <p className="text-white/25 text-[11px]">
+      <div className="px-4 py-3 border-t border-border shrink-0">
+        <p className="text-muted-foreground/60 text-[11px]">
           Changes apply instantly. Use Save to persist to backend.
         </p>
       </div>

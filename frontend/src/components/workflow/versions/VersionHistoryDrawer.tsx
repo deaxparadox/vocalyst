@@ -115,16 +115,16 @@ export default function VersionHistoryDrawer({
       <Sheet open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
         <SheetContent
           side="right"
-          className="w-80 p-0 bg-[#0d0d14] border-l border-white/[0.07] text-white flex flex-col gap-0 [&>button]:hidden"
+          className="w-80 p-0 bg-card border-l border-border text-card-foreground flex flex-col gap-0 [&>button]:hidden"
         >
-          <SheetHeader className="flex-row items-center gap-2 px-4 py-3 border-b border-white/[0.07] shrink-0 space-y-0">
-            <History size={14} className="text-white/40" />
-            <SheetTitle className="text-[12px] font-bold uppercase tracking-widest text-white/70 flex-1">
+          <SheetHeader className="flex-row items-center gap-2 px-4 py-3 border-b border-border shrink-0 space-y-0">
+            <History size={14} className="text-muted-foreground" />
+            <SheetTitle className="text-[12px] font-bold uppercase tracking-widest text-foreground/70 flex-1">
               Version History
             </SheetTitle>
             <button
               onClick={onClose}
-              className="text-white/30 hover:text-white/70 transition-colors p-0.5 rounded"
+              className="text-muted-foreground hover:text-foreground transition-colors p-0.5 rounded"
               aria-label="Close"
             >
               <X size={14} />
@@ -141,8 +141,8 @@ export default function VersionHistoryDrawer({
             />
           </div>
 
-          <div className="px-4 py-3 border-t border-white/[0.05] shrink-0">
-            <p className="text-white/20 text-[11px]">
+          <div className="px-4 py-3 border-t border-border shrink-0">
+            <p className="text-muted-foreground/60 text-[11px]">
               Versions are created automatically on each save.
             </p>
           </div>

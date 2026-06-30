@@ -309,7 +309,7 @@ export default function VoiceSettings({
               )}
             </select>
             {noVoicesAvailable && (
-              <p className="text-[10px] text-amber-300/70 mt-1">
+              <p className="text-[10px] text-amber-600/70 dark:text-amber-300/70 mt-1">
                 No voices match this gender + accent.
               </p>
             )}

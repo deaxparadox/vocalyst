@@ -50,7 +50,7 @@ export default function WorkflowStep({ draft, onChange }: Props) {
       </div>
 
       {!hasWorkflow ? (
-        <div className="flex flex-col items-center gap-5 py-10 rounded-lg border border-white/[0.07] bg-white/[0.02]">
+        <div className="flex flex-col items-center gap-5 py-10 rounded-lg border border-white/[0.08] bg-white/[0.02]">
           <div className="h-12 w-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
             <GitBranch size={20} className="text-white/30" />
           </div>
@@ -81,7 +81,7 @@ export default function WorkflowStep({ draft, onChange }: Props) {
         <div className="rounded-lg border border-violet-700/40 bg-violet-900/10 p-4 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <GitBranch size={14} className="text-violet-300" />
+              <GitBranch size={14} className="text-violet-600 dark:text-violet-300" />
               <span className="text-[13px] font-medium text-white">
                 {draft.workflow_template_name ?? "Custom workflow"}
               </span>
@@ -123,7 +123,7 @@ export default function WorkflowStep({ draft, onChange }: Props) {
             <span>{draft.workflow_nodes.length} nodes · {draft.workflow_edges.length} connections</span>
             <button
               onClick={() => setTemplateSelectorOpen(true)}
-              className="text-violet-400/70 hover:text-violet-300 transition-colors"
+              className="text-violet-600/70 hover:text-violet-600 dark:text-violet-400/70 dark:hover:text-violet-300 transition-colors"
             >
               Change template
             </button>
