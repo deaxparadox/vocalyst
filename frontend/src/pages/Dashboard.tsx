@@ -60,13 +60,16 @@ function exportCsv(rows: CampaignOut[]) {
 // Status styles
 // ---------------------------------------------------------------------------
 
-const STATUS_STYLE: Record<string, { dot: string; text: string; bg: string; border: string }> = {
-  active:    { dot: "#4ade80", text: "#4ade80", bg: "rgba(74,222,128,0.08)",  border: "rgba(74,222,128,0.2)" },
-  paused:    { dot: "#fbbf24", text: "#fbbf24", bg: "rgba(251,191,36,0.08)",  border: "rgba(251,191,36,0.2)" },
-  scheduled: { dot: "#38bdf8", text: "#38bdf8", bg: "rgba(56,189,248,0.08)",  border: "rgba(56,189,248,0.2)" },
-  draft:     { dot: "#94a3b8", text: "#64748b", bg: "rgba(100,116,139,0.08)", border: "rgba(100,116,139,0.18)" },
-  completed: { dot: "#94a3b8", text: "#64748b", bg: "rgba(100,116,139,0.08)", border: "rgba(100,116,139,0.18)" },
-  archived:  { dot: "#cbd5e1", text: "#94a3b8", bg: "rgba(100,116,139,0.04)", border: "rgba(100,116,139,0.10)" },
+// Tailwind classes instead of inline hex so light/dark contrast is handled via
+// `dark:` variants. Light-mode text uses -700/-600 shades for WCAG AA contrast;
+// dark-mode restores the original bright tones via `dark:text-*-400`.
+const STATUS_STYLE: Record<string, { dotCls: string; badgeCls: string }> = {
+  active:    { dotCls: "bg-emerald-400", badgeCls: "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20" },
+  paused:    { dotCls: "bg-amber-400",   badgeCls: "text-amber-700   dark:text-amber-400   bg-amber-500/10   border-amber-500/20" },
+  scheduled: { dotCls: "bg-sky-400",     badgeCls: "text-sky-700     dark:text-sky-400     bg-sky-500/10     border-sky-500/20" },
+  draft:     { dotCls: "bg-slate-400",   badgeCls: "text-slate-600   dark:text-slate-400   bg-slate-500/10   border-slate-400/20" },
+  completed: { dotCls: "bg-slate-400",   badgeCls: "text-slate-600   dark:text-slate-400   bg-slate-500/10   border-slate-400/20" },
+  archived:  { dotCls: "bg-slate-300",   badgeCls: "text-slate-500   dark:text-slate-500   bg-slate-500/5    border-slate-300/20" },
 };
 const DEFAULT_STATUS_STYLE = STATUS_STYLE.draft;
 
@@ -266,7 +269,7 @@ export default function Dashboard() {
           {metricCards.map((m) => (
             <div
               key={m.label}
-              className="bg-white/[0.03] border border-white/[0.07] rounded-[10px] p-4 hover:bg-white/[0.05] transition-colors"
+              className="bg-white/[0.03] border border-border rounded-[10px] p-4 hover:bg-white/[0.05] transition-colors"
             >
               <div className="flex items-center gap-1.5 text-white/40 mb-3">
                 {m.icon}
@@ -283,11 +286,11 @@ export default function Dashboard() {
               <div className="flex items-center gap-1.5">
                 {m.delta ? (
                   <span
-                    className="text-[11px] font-medium px-1.5 py-0.5 rounded-[4px]"
-                    style={{
-                      color: m.delta.positive ? "#4ade80" : "#f87171",
-                      background: m.delta.positive ? "rgba(74,222,128,0.1)" : "rgba(248,113,113,0.1)",
-                    }}
+                    className={`text-[11px] font-medium px-1.5 py-0.5 rounded-[4px] ${
+                      m.delta.positive
+                        ? "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10"
+                        : "text-red-600 dark:text-red-400 bg-red-500/10"
+                    }`}
                   >
                     {m.delta.text}
                   </span>
@@ -387,7 +390,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="bg-white/[0.02] border border-white/[0.07] rounded-[10px] overflow-hidden">
+          <div className="bg-white/[0.02] border border-border rounded-[10px] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[640px] text-[13px] border-collapse">
                 <thead>
@@ -453,11 +456,8 @@ export default function Dashboard() {
                             {c.name}
                           </td>
                           <td className="px-4 py-3.5">
-                            <span
-                              className="inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full"
-                              style={{ color: s.text, background: s.bg, border: `0.5px solid ${s.border}` }}
-                            >
-                              <span className="w-[5px] h-[5px] rounded-full flex-shrink-0" style={{ background: s.dot }} />
+                            <span className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-1 rounded-full border ${s.badgeCls}`}>
+                              <span className={`w-[5px] h-[5px] rounded-full flex-shrink-0 ${s.dotCls}`} />
                               {c.status.charAt(0).toUpperCase() + c.status.slice(1)}
                             </span>
                           </td>
@@ -478,11 +478,8 @@ export default function Dashboard() {
                             {fmt(meetings)}
                           </td>
                           <td
-                            className="px-4 py-3.5 font-medium"
-                            style={{
-                              fontFamily: "var(--font-mono)",
-                              color: rate >= 10 ? "#4ade80" : "rgba(255,255,255,0.5)",
-                            }}
+                            className={`px-4 py-3.5 font-medium ${rate >= 10 ? "text-emerald-600 dark:text-emerald-400" : "text-foreground/40"}`}
+                            style={{ fontFamily: "var(--font-mono)" }}
                           >
                             {rate}%
                           </td>

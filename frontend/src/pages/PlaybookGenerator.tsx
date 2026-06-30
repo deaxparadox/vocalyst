@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { useTheme } from "next-themes";
 import {
   generatePlaybook,
   type CreatePlaybookInput,
@@ -101,6 +102,9 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 }
 
 export default function PlaybookGenerator() {
+  const { resolvedTheme } = useTheme();
+  const logoVariant = resolvedTheme === "light" ? "dark" : "light";
+
   const {
     register,
     handleSubmit,
@@ -137,7 +141,7 @@ export default function PlaybookGenerator() {
     <div className="min-h-screen bg-[#07070a] text-white font-sans">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
         <div className="mb-8">
-          <Logo variant="light" to="/" height={30} />
+          <Logo variant={logoVariant} to="/" height={30} />
           <h1 className="text-xl font-semibold mt-6">Playbook Generator</h1>
           <p className="text-[13px] text-white/40 mt-1.5 leading-relaxed">
             Enter a company website and what you want the call to achieve. We&apos;ll
@@ -164,7 +168,7 @@ export default function PlaybookGenerator() {
               className={inputCls}
             />
             {errors.url && (
-              <p className="text-[12px] text-red-400 mt-1">{errors.url.message}</p>
+              <p className="text-[12px] text-red-600 dark:text-red-400 mt-1">{errors.url.message}</p>
             )}
           </div>
 
@@ -179,7 +183,7 @@ export default function PlaybookGenerator() {
               className={inputCls}
             />
             {errors.brief && (
-              <p className="text-[12px] text-red-400 mt-1">{errors.brief.message}</p>
+              <p className="text-[12px] text-red-600 dark:text-red-400 mt-1">{errors.brief.message}</p>
             )}
           </div>
 
@@ -224,7 +228,7 @@ export default function PlaybookGenerator() {
         )}
 
         {error && (
-          <div className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-[13px] text-red-300">
+          <div className="mt-6 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-[13px] text-red-700 dark:text-red-300">
             {error}
           </div>
         )}

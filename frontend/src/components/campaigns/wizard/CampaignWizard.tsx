@@ -171,7 +171,7 @@ function ProgressIndicator({ current }: { current: number }) {
                   ? "text-violet-300"
                   : done
                   ? "text-violet-400/50"
-                  : "text-white/18"
+                  : "text-white/20"
               }`}
               style={{ color: active ? undefined : done ? "rgba(167,139,250,0.5)" : "rgba(255,255,255,0.18)" }}
             >
@@ -287,7 +287,7 @@ export default function CampaignWizard({ onClose, onCreated }: Props) {
   return (
     <div className="flex flex-col h-full">
       {/* Gradient hero header */}
-      <div className="relative shrink-0 bg-gradient-to-b from-violet-950/50 to-[#0a0a12] border-b border-white/[0.06]">
+      <div className="wiz-hdr relative shrink-0 bg-gradient-to-b from-violet-950/50 to-[#0a0a12] border-b border-white/[0.06]">
         {/* Close button */}
         <button
           onClick={onClose}

@@ -1,6 +1,7 @@
 import { useForm } from "react-hook-form";
 import { useLocation, useNavigate, useSearchParams, Link } from "react-router-dom";
 import { useEffect, useState } from "react";
+import { useTheme } from "next-themes";
 import { login, forgotPassword, formatAuthError } from "@/services/auth";
 import { useAuth } from "@/store/auth";
 import Logo from "@/components/branding/Logo";
@@ -45,6 +46,9 @@ export default function Login() {
       nav(redirectTo ?? "/dashboard", { replace: true });
     }
   }, [token, redirectTo, nav]);
+  const { resolvedTheme } = useTheme();
+  const logoVariant = resolvedTheme === "light" ? "dark" : "light";
+
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
@@ -80,7 +84,7 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07070a] flex font-sans">
+    <div className="min-h-screen bg-background flex font-sans">
 
       {/* Left branding panel */}
       <div className="hidden lg:flex w-[380px] xl:w-[420px] flex-shrink-0 flex-col justify-between p-8 xl:p-10 border-r border-white/[0.05] relative overflow-hidden">
@@ -91,7 +95,7 @@ export default function Login() {
               "radial-gradient(ellipse 80% 60% at 10% 90%, rgba(37,99,235,0.18) 0%, transparent 65%)",
           }}
         />
-        <Logo variant="light" to="/" height={34} className="relative" />
+        <Logo variant={logoVariant} to="/" height={34} className="relative" />
 
         <div className="relative space-y-6">
           <p
@@ -126,7 +130,7 @@ export default function Login() {
 
           {/* Mobile logo */}
           <div className="lg:hidden mb-8">
-            <Logo variant="light" to="/" height={32} />
+            <Logo variant={logoVariant} to="/" height={32} />
           </div>
 
           {/* ── Forgot Password panel ── */}
@@ -149,7 +153,7 @@ export default function Login() {
               >
                 Reset your password
               </h1>
-              <p className="text-[13px] text-white/38 mb-8">
+              <p className="text-[13px] text-white/40 mb-8">
                 Enter your email and we'll send you a reset link.
               </p>
 
@@ -177,7 +181,7 @@ export default function Login() {
                       type="email"
                       placeholder="you@company.com"
                       autoComplete="email"
-                      className="w-full bg-white/[0.04] border border-white/[0.09] rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
+                      className="w-full bg-white/[0.04] border border-white/[0.08] rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
                       {...registerForgot("forgotEmail", { required: true })}
                     />
                   </div>
@@ -224,7 +228,7 @@ export default function Login() {
               >
                 Log in to Tellaigent
               </h1>
-              <p className="text-[13px] text-white/38 mb-8">
+              <p className="text-[13px] text-white/40 mb-8">
                 Access your campaigns, AI agents, call results, transcripts and meeting outcomes.
               </p>
 
@@ -241,7 +245,7 @@ export default function Login() {
                     className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all
                       ${errors.email
                         ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                        : "border-white/[0.09] focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
+                        : "border-white/[0.08] focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
                       }`}
                     {...register("email", { required: true })}
                   />
@@ -269,7 +273,7 @@ export default function Login() {
                       className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 pr-9 text-[13px] text-white placeholder-white/20 outline-none transition-all
                         ${errors.password
                           ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                          : "border-white/[0.09] focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
+                          : "border-white/[0.08] focus:border-blue-500/50 focus:ring-2 focus:ring-blue-500/10"
                         }`}
                       {...register("password", { required: true })}
                     />
@@ -300,7 +304,7 @@ export default function Login() {
                   <input
                     type="checkbox"
                     id="rememberMe"
-                    className="w-4 h-4 rounded border border-white/[0.15] bg-white/[0.04] accent-blue-500 cursor-pointer"
+                    className="w-4 h-4 rounded border border-white/[0.12] bg-white/[0.04] accent-blue-500 cursor-pointer"
                     {...register("rememberMe")}
                   />
                   <label
@@ -359,7 +363,7 @@ export default function Login() {
           )}
 
           {/* Footer note */}
-          <div className="mt-10 text-center text-[11px] text-white/18 leading-relaxed">
+          <div className="mt-10 text-center text-[11px] text-white/20 leading-relaxed">
             Tellaigent is provided by AI Future Group Ltd.{" "}
             <a
               href="https://tellaigent.ai"

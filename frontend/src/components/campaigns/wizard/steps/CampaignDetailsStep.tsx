@@ -70,7 +70,7 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
             <SelectTrigger className="bg-white/[0.04] border-white/[0.10] text-white h-11 focus:border-violet-500/60 focus:bg-white/[0.06] transition-colors">
               <SelectValue placeholder="Select timezone…" />
             </SelectTrigger>
-            <SelectContent className="bg-[#13131f] border-white/[0.10] shadow-2xl shadow-black/50">
+            <SelectContent className="bg-[#111114] border-white/[0.10] shadow-2xl shadow-black/50">
               {COMMON_TIMEZONES.map((tz) => (
                 <SelectItem key={tz} value={tz} className="text-white/80 focus:bg-violet-900/30 focus:text-white">
                   {tz}
@@ -104,7 +104,7 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
               <SelectTrigger className="bg-white/[0.04] border-white/[0.10] text-white h-11 focus:border-violet-500/60 focus:bg-white/[0.06] transition-colors">
                 <SelectValue placeholder="Select sender…" />
               </SelectTrigger>
-              <SelectContent className="bg-[#13131f] border-white/[0.10] shadow-2xl shadow-black/50">
+              <SelectContent className="bg-[#111114] border-white/[0.10] shadow-2xl shadow-black/50">
                 <SelectItem
                   value="default"
                   className="text-white/80 focus:bg-violet-900/30 focus:text-white"

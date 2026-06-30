@@ -426,7 +426,7 @@ export default function LeadListsDialog({
               </button>
             )}
             <div className="h-9 w-9 shrink-0 rounded-[10px] bg-violet-500/10 border border-violet-500/25 flex items-center justify-center">
-              <Users size={16} className="text-violet-300" />
+              <Users size={16} className="text-violet-600 dark:text-violet-300" />
             </div>
             <div className="flex-1 min-w-0">
               <DialogTitle className="text-[15px] text-white">
@@ -726,7 +726,7 @@ function ListRow({
     >
       {/* Icon */}
       <div className="h-8 w-8 shrink-0 rounded-[8px] bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
-        <Users size={13} className="text-violet-300" />
+        <Users size={13} className="text-violet-600 dark:text-violet-300" />
       </div>
 
       {/* Name / rename inputs */}
@@ -746,7 +746,7 @@ function ListRow({
                 onKeyDown={(e) => e.key === "Escape" && onCancelRename()}
                 required
               />
-              <button type="submit" title="Save" className="text-emerald-400 hover:text-emerald-300 p-1 shrink-0">
+              <button type="submit" title="Save" className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 p-1 shrink-0">
                 <CheckCircle2 size={14} />
               </button>
               <button type="button" onClick={onCancelRename} title="Cancel" className="text-white/35 hover:text-white/70 p-1 shrink-0">
@@ -1048,7 +1048,7 @@ function AddLeadsPanel({
   return (
     <div className="rounded-[10px] border border-violet-500/25 bg-violet-500/5 p-4 space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-[12px] font-medium text-violet-300">Add existing leads</p>
+        <p className="text-[12px] font-medium text-violet-600 dark:text-violet-300">Add existing leads</p>
         {selected.size > 0 && (
           <Button
             size="sm"

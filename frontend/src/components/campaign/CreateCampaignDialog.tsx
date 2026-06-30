@@ -428,7 +428,7 @@ export default function CreateCampaignDialog({
         <DialogHeader className="px-5 pt-5 pb-4 border-b border-white/[0.06]">
           <div className="flex items-start gap-3">
             <div className="h-9 w-9 shrink-0 rounded-[10px] bg-violet-500/10 border border-violet-500/25 flex items-center justify-center">
-              <Rocket size={16} className="text-violet-300" />
+              <Rocket size={16} className="text-violet-600 dark:text-violet-300" />
             </div>
             <div>
               <DialogTitle className="text-[15px] text-white">
@@ -460,7 +460,7 @@ export default function CreateCampaignDialog({
               <Input
                 placeholder="Q3 SaaS · Warm inbound"
                 autoFocus
-                className="h-9 bg-white/[0.03] border-white/[0.09]"
+                className="h-9 bg-white/[0.03] border-white/[0.08]"
                 {...register("name")}
               />
             </FormField>
@@ -493,7 +493,7 @@ export default function CreateCampaignDialog({
                     >
                       <SelectTrigger
                         className={cn(
-                          "w-full h-9 bg-white/[0.03] border-white/[0.09] text-[13px]",
+                          "w-full h-9 bg-white/[0.03] border-white/[0.08] text-[13px]",
                           errors.playbook_id && "border-red-500/50"
                         )}
                       >
@@ -546,7 +546,7 @@ export default function CreateCampaignDialog({
                     >
                       <SelectTrigger
                         className={cn(
-                          "w-full h-9 bg-white/[0.03] border-white/[0.09] text-[13px]",
+                          "w-full h-9 bg-white/[0.03] border-white/[0.08] text-[13px]",
                           errors.lead_list_id && "border-red-500/50"
                         )}
                       >
@@ -610,7 +610,7 @@ export default function CreateCampaignDialog({
               control={control}
               name="schedule.start_immediately"
               render={({ field }) => (
-                <label className="flex items-center justify-between rounded-[10px] border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 cursor-pointer">
+                <label className="flex items-center justify-between rounded-[10px] border border-white/[0.08] bg-white/[0.02] px-3 py-2.5 cursor-pointer">
                   <div className="min-w-0">
                     <div className="text-[13px] text-white">
                       Start immediately
@@ -646,7 +646,7 @@ export default function CreateCampaignDialog({
                   type="date"
                   disabled={startImmediately}
                   min={todayLocalISODate()}
-                  className="h-9 bg-white/[0.03] border-white/[0.09]"
+                  className="h-9 bg-white/[0.03] border-white/[0.08]"
                   {...register("schedule.date")}
                 />
               </FormField>
@@ -659,7 +659,7 @@ export default function CreateCampaignDialog({
                 <Input
                   type="time"
                   disabled={startImmediately}
-                  className="h-9 bg-white/[0.03] border-white/[0.09]"
+                  className="h-9 bg-white/[0.03] border-white/[0.08]"
                   {...register("schedule.time")}
                 />
               </FormField>
@@ -677,7 +677,7 @@ export default function CreateCampaignDialog({
                       value={field.value}
                       onValueChange={field.onChange}
                     >
-                      <SelectTrigger className="w-full h-9 bg-white/[0.03] border-white/[0.09] text-[13px]">
+                      <SelectTrigger className="w-full h-9 bg-white/[0.03] border-white/[0.08] text-[13px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent
@@ -730,7 +730,7 @@ export default function CreateCampaignDialog({
               >
                 <Input
                   type="time"
-                  className="h-9 bg-white/[0.03] border-white/[0.09]"
+                  className="h-9 bg-white/[0.03] border-white/[0.08]"
                   {...register("business_hours.start")}
                 />
               </FormField>
@@ -741,7 +741,7 @@ export default function CreateCampaignDialog({
               >
                 <Input
                   type="time"
-                  className="h-9 bg-white/[0.03] border-white/[0.09]"
+                  className="h-9 bg-white/[0.03] border-white/[0.08]"
                   {...register("business_hours.end")}
                 />
               </FormField>
@@ -751,7 +751,7 @@ export default function CreateCampaignDialog({
               control={control}
               name="business_hours.skip_holidays"
               render={({ field }) => (
-                <label className="flex items-center justify-between rounded-[10px] border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 cursor-pointer">
+                <label className="flex items-center justify-between rounded-[10px] border border-white/[0.08] bg-white/[0.02] px-3 py-2.5 cursor-pointer">
                   <div>
                     <div className="text-[13px] text-white">
                       Skip national holidays
@@ -771,7 +771,7 @@ export default function CreateCampaignDialog({
           </Section>
         </form>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2 px-5 py-3 border-t border-white/[0.06] bg-white/[0.015]">
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-between sm:items-center gap-2 px-5 py-3 border-t border-white/[0.06] bg-white/[0.02]">
           <Button
             type="button"
             variant="ghost"
@@ -838,7 +838,7 @@ function Section({
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-2">
-        <span className="text-violet-300/90">{icon}</span>
+        <span className="text-violet-600 dark:text-violet-300">{icon}</span>
         <h3 className="text-[12px] font-medium text-white/85 uppercase tracking-wider">
           {title}
         </h3>
@@ -866,7 +866,7 @@ function FormField({
     <div className="space-y-1.5">
       <Label className="text-[11px] font-medium text-white/55">
         {label}
-        {required && <span className="text-violet-300/80 ml-0.5">*</span>}
+        {required && <span className="text-violet-600 dark:text-violet-300 ml-0.5">*</span>}
       </Label>
       {children}
       {error && (
@@ -906,7 +906,7 @@ function DayPicker({
             className={cn(
               "h-8 min-w-[44px] px-2.5 rounded-[8px] text-[12px] font-medium transition-colors border",
               active
-                ? "bg-violet-500/15 text-violet-200 border-violet-500/35"
+                ? "bg-violet-500/15 text-violet-700 dark:text-violet-200 border-violet-500/35"
                 : "bg-white/[0.03] text-white/60 border-white/[0.08] hover:text-white hover:bg-white/[0.06]"
             )}
             aria-pressed={active}

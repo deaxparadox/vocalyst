@@ -423,19 +423,19 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
   );
 
   return (
-    <div className="flex flex-col h-screen bg-[#0a0a0f] text-white overflow-hidden">
+    <div className="flex flex-col h-screen bg-background text-foreground overflow-hidden">
       {/* Top header bar */}
-      <div className="flex items-center h-12 shrink-0 border-b border-white/[0.07] bg-[#0d0d14] px-4 gap-3">
+      <div className="flex items-center h-12 shrink-0 border-b border-border bg-card px-4 gap-3">
         <Button
           variant="ghost"
           size="sm"
           onClick={() => navigate(-1)}
-          className="text-white/50 hover:text-white h-7 px-2 gap-1.5"
+          className="text-muted-foreground hover:text-foreground h-7 px-2 gap-1.5"
         >
           <ArrowLeft size={13} />
           <span className="text-[12px]">Campaigns</span>
         </Button>
-        <span className="text-white/20">│</span>
+        <span className="text-foreground/20">│</span>
         <WorkflowToolbar
           campaignName={campaignName}
           saving={saving}
@@ -541,7 +541,7 @@ export default function WorkflowBuilder() {
 
   if (!campaignId) {
     return (
-      <div className="flex h-screen items-center justify-center text-white/50">
+      <div className="flex h-screen items-center justify-center text-muted-foreground">
         Campaign ID missing
       </div>
     );

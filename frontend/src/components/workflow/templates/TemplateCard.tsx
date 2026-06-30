@@ -10,11 +10,11 @@ const NODE_COLORS: Record<string, string> = {
 };
 
 const CATEGORY_COLORS: Record<string, string> = {
-  "cold outreach": "bg-violet-900/50 text-violet-300 border-violet-700/40",
-  "follow-up": "bg-indigo-900/50 text-indigo-300 border-indigo-700/40",
-  linkedin: "bg-sky-900/50 text-sky-300 border-sky-700/40",
-  qualification: "bg-amber-900/50 text-amber-300 border-amber-700/40",
-  "demo booking": "bg-emerald-900/50 text-emerald-300 border-emerald-700/40",
+  "cold outreach": "bg-violet-100 dark:bg-violet-900/50 text-violet-600 dark:text-violet-300 border-violet-300 dark:border-violet-700/40",
+  "follow-up": "bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-300 border-indigo-300 dark:border-indigo-700/40",
+  linkedin: "bg-sky-100 dark:bg-sky-900/50 text-sky-600 dark:text-sky-300 border-sky-300 dark:border-sky-700/40",
+  qualification: "bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-300 border-amber-300 dark:border-amber-700/40",
+  "demo booking": "bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/40",
 };
 
 function categoryBadge(category: string | null) {
@@ -22,7 +22,7 @@ function categoryBadge(category: string | null) {
   const key = category.toLowerCase();
   const cls =
     CATEGORY_COLORS[key] ??
-    "bg-white/5 text-white/40 border-white/10";
+    "bg-muted text-muted-foreground border-border";
   return (
     <span className={`text-[10px] px-2 py-0.5 rounded border font-medium ${cls}`}>
       {category}
@@ -41,7 +41,7 @@ function NodeChain({ nodes }: { nodes: WorkflowTemplate["nodes"] }) {
         return (
           <span key={n.id as string} className="flex items-center gap-1">
             <span className={`w-2 h-2 rounded-full ${dot}`} />
-            <span className="text-[10px] text-white/50 font-mono">{type}</span>
+            <span className="text-[10px] text-muted-foreground font-mono">{type}</span>
             {i < visible.length - 1 && (
               <span className="text-white/20 text-[10px]">→</span>
             )}
@@ -72,7 +72,7 @@ export default function TemplateCard({ template, onClick }: Props) {
           {template.name}
         </span>
         {template.is_system && (
-          <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded border border-white/10 bg-white/5 text-white/30 uppercase tracking-widest">
+          <span className="shrink-0 text-[9px] px-1.5 py-0.5 rounded border border-border bg-muted text-muted-foreground uppercase tracking-widest">
             System
           </span>
         )}

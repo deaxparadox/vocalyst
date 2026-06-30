@@ -28,7 +28,7 @@ interface CardProps {
 
 function ReviewCard({ icon: Icon, iconColor, iconBg, title, status = "ok", children }: CardProps) {
   return (
-    <div className="relative rounded-lg border border-white/[0.07] bg-white/[0.02] overflow-hidden transition-all duration-150 hover:border-white/[0.12]">
+    <div className="relative rounded-lg border border-white/[0.08] bg-white/[0.02] overflow-hidden transition-all duration-150 hover:border-white/[0.12]">
       {/* Left accent bar */}
       <div className={`absolute left-0 top-0 bottom-0 w-[3px] ${
         status === "warn" ? "bg-amber-500/50" : status === "empty" ? "bg-white/[0.08]" : "bg-violet-600/50"
@@ -66,9 +66,9 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 
 function Tag({ children, color = "violet" }: { children: React.ReactNode; color?: "violet" | "emerald" | "sky" }) {
   const colors = {
-    violet: "bg-violet-900/40 text-violet-300 border-violet-700/30",
-    emerald: "bg-emerald-900/30 text-emerald-300 border-emerald-700/30",
-    sky: "bg-sky-900/30 text-sky-300 border-sky-700/30",
+    violet: "bg-violet-900/40 text-violet-700 dark:text-violet-300 border-violet-700/30",
+    emerald: "bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-700/30",
+    sky: "bg-sky-900/30 text-sky-700 dark:text-sky-300 border-sky-700/30",
   };
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border ${colors[color]}`}>
@@ -117,7 +117,7 @@ export default function ReviewLaunchStep({ draft }: Props) {
       <ReviewCard
         icon={Megaphone}
         iconBg="bg-violet-900/40"
-        iconColor="text-violet-300"
+        iconColor="text-violet-600 dark:text-violet-300"
         title="Campaign"
         status={hasName ? "ok" : "warn"}
       >
@@ -137,7 +137,7 @@ export default function ReviewLaunchStep({ draft }: Props) {
       <ReviewCard
         icon={Users}
         iconBg="bg-sky-900/40"
-        iconColor="text-sky-300"
+        iconColor="text-sky-600 dark:text-sky-300"
         title="Lead List"
         status={hasLeadList ? "ok" : "warn"}
       >
@@ -157,7 +157,7 @@ export default function ReviewLaunchStep({ draft }: Props) {
       <ReviewCard
         icon={hasWorkflow ? Workflow : GitBranch}
         iconBg={hasWorkflow ? "bg-emerald-900/40" : "bg-white/[0.03]"}
-        iconColor={hasWorkflow ? "text-emerald-300" : "text-white/20"}
+        iconColor={hasWorkflow ? "text-emerald-600 dark:text-emerald-300" : "text-white/20"}
         title="Workflow"
         status={hasWorkflow ? "ok" : "empty"}
       >
@@ -181,7 +181,7 @@ export default function ReviewLaunchStep({ draft }: Props) {
       <ReviewCard
         icon={CalendarClock}
         iconBg="bg-orange-900/40"
-        iconColor="text-orange-300"
+        iconColor="text-orange-600 dark:text-orange-300"
         title="Schedule"
         status="ok"
       >

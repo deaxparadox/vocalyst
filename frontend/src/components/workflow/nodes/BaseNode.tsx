@@ -31,9 +31,9 @@ export default function BaseNode({
   return (
     <div
       className={cn(
-        "min-w-[160px] max-w-[210px] rounded-xl border-2 bg-[#12121a] shadow-lg",
+        "min-w-[160px] max-w-[210px] rounded-xl border-2 bg-card shadow-lg",
         borderClass,
-        selected && "ring-2 ring-white/40 shadow-2xl"
+        selected && "ring-2 ring-foreground/40 shadow-2xl"
       )}
     >
       <div className={cn("flex items-center gap-2 rounded-t-[10px] px-3 py-2", headerClass)}>
@@ -42,7 +42,7 @@ export default function BaseNode({
       {(label || children) && (
         <div className="px-3 py-2">
           {label && (
-            <p className="text-[12px] text-white/60 truncate">{label}</p>
+            <p className="text-[12px] text-foreground/60 truncate">{label}</p>
           )}
           {children}
         </div>

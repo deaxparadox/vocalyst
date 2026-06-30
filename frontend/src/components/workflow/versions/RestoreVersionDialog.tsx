@@ -19,12 +19,12 @@ interface Props {
 export default function RestoreVersionDialog({ version, open, onConfirm, onCancel }: Props) {
   return (
     <AlertDialog open={open}>
-      <AlertDialogContent className="bg-[#0d0d14] border-white/[0.08] text-white">
+      <AlertDialogContent className="bg-popover border-border text-popover-foreground">
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-white">
+          <AlertDialogTitle className="text-popover-foreground">
             Restore Version {version}?
           </AlertDialogTitle>
-          <AlertDialogDescription className="text-white/50">
+          <AlertDialogDescription className="text-muted-foreground">
             The current workflow will be replaced with the snapshot from Version{" "}
             {version}. A new version is created so this action is fully reversible.
           </AlertDialogDescription>
@@ -32,7 +32,7 @@ export default function RestoreVersionDialog({ version, open, onConfirm, onCance
         <AlertDialogFooter>
           <AlertDialogCancel
             onClick={onCancel}
-            className="bg-transparent border-white/10 text-white/60 hover:text-white hover:bg-white/5"
+            className="bg-transparent border-border text-muted-foreground hover:text-foreground hover:bg-muted"
           >
             Cancel
           </AlertDialogCancel>

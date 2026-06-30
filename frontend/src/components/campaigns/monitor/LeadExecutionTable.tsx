@@ -8,15 +8,16 @@ const STATUS_TABS = ["all", "queued", "running", "completed", "failed"] as const
 type StatusTab = typeof STATUS_TABS[number];
 
 const STATUS_BADGE: Record<string, string> = {
-  queued:    "bg-sky-500/10 text-sky-300 border-sky-500/20",
-  running:   "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
-  completed: "bg-violet-500/10 text-violet-300 border-violet-500/20",
-  failed:    "bg-rose-500/10 text-rose-300 border-rose-500/20",
+  queued:    "bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/20",
+  running:   "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20",
+  completed: "bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/20",
+  failed:    "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20",
 };
 
 const NODE_COLORS: Record<string, string> = {
-  EMAIL: "text-violet-400", CALL: "text-indigo-400", WAIT: "text-amber-400",
-  CONDITION: "text-yellow-400", LINKEDIN: "text-sky-400", STOP: "text-rose-400",
+  EMAIL: "text-violet-600 dark:text-violet-400", CALL: "text-indigo-600 dark:text-indigo-400",
+  WAIT: "text-amber-600 dark:text-amber-400", CONDITION: "text-yellow-600 dark:text-yellow-400",
+  LINKEDIN: "text-sky-600 dark:text-sky-400", STOP: "text-rose-600 dark:text-rose-400",
 };
 
 function timeAgo(iso: string) {
@@ -76,7 +77,7 @@ export default function LeadExecutionTable({ executions, nodeTypeMap, onSelect }
             onClick={() => setTab(t)}
             className={`px-3 py-1 rounded text-[11px] font-medium capitalize transition-colors ${
               tab === t
-                ? "bg-violet-600/30 text-violet-300 border border-violet-600/40"
+                ? "bg-violet-600/30 text-violet-700 dark:text-violet-300 border border-violet-600/40"
                 : "text-white/35 hover:text-white/60"
             }`}
           >

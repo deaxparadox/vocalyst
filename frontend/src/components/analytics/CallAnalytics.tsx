@@ -10,10 +10,10 @@ export default function CallAnalytics({ data }: Props) {
   const maxVal = Math.max(...daily_trend.map((d) => d.attempted), 1);
 
   const kpis = [
-    { label: "Calls Attempted", value: attempted, icon: PhoneCall, color: "text-sky-300 bg-sky-500/10 border-sky-500/20" },
-    { label: "Calls Completed", value: completed, icon: PhoneCall, color: "text-emerald-300 bg-emerald-500/10 border-emerald-500/20" },
-    { label: "Calls Failed", value: failed, icon: PhoneOff, color: "text-rose-300 bg-rose-500/10 border-rose-500/20" },
-    { label: "Voicemail", value: voicemail, icon: Voicemail, color: "text-amber-300 bg-amber-500/10 border-amber-500/20" },
+    { label: "Calls Attempted", value: attempted, icon: PhoneCall, color: "text-sky-600 dark:text-sky-300 bg-sky-500/10 border-sky-500/20" },
+    { label: "Calls Completed", value: completed, icon: PhoneCall, color: "text-emerald-600 dark:text-emerald-300 bg-emerald-500/10 border-emerald-500/20" },
+    { label: "Calls Failed", value: failed, icon: PhoneOff, color: "text-rose-600 dark:text-rose-300 bg-rose-500/10 border-rose-500/20" },
+    { label: "Voicemail", value: voicemail, icon: Voicemail, color: "text-amber-600 dark:text-amber-300 bg-amber-500/10 border-amber-500/20" },
   ];
 
   const connectRate = attempted ? Math.round((completed / attempted) * 100) : 0;
@@ -94,7 +94,7 @@ export default function CallAnalytics({ data }: Props) {
           <p className="text-[12px] text-white/40">Completed / attempted</p>
 
           <div className="mt-6 text-center">
-            <div className="text-[44px] font-bold text-emerald-400">{connectRate}%</div>
+            <div className="text-[44px] font-bold text-emerald-600 dark:text-emerald-400">{connectRate}%</div>
             <div className="text-[12px] text-white/40 mt-1">of {attempted.toLocaleString()} attempts</div>
           </div>
 
@@ -107,9 +107,9 @@ export default function CallAnalytics({ data }: Props) {
 
           <div className="mt-5 space-y-2.5">
             {[
-              ["Completed", completed, "text-emerald-300"],
-              ["Failed", failed, "text-rose-300"],
-              ["Voicemail", voicemail, "text-amber-300"],
+              ["Completed", completed, "text-emerald-600 dark:text-emerald-300"],
+              ["Failed", failed, "text-rose-600 dark:text-rose-300"],
+              ["Voicemail", voicemail, "text-amber-600 dark:text-amber-300"],
             ].map(([label, val, cls]) => (
               <div key={label as string} className="flex justify-between text-[12px]">
                 <span className="text-white/55">{label}</span>
@@ -123,7 +123,7 @@ export default function CallAnalytics({ data }: Props) {
       {/* Missed calls insight */}
       {attempted > 0 && (
         <div className="rounded-[10px] border border-white/[0.06] bg-white/[0.015] p-4 flex items-center gap-3">
-          <PhoneMissed size={14} className="text-rose-300 shrink-0" />
+          <PhoneMissed size={14} className="text-rose-600 dark:text-rose-300 shrink-0" />
           <p className="text-[12px] text-white/60">
             <span className="text-white">{failed.toLocaleString()} calls</span> could not be connected —
             consider reviewing retry configurations or lead data quality.

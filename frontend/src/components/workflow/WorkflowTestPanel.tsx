@@ -129,16 +129,16 @@ export default function WorkflowTestPanel({ campaignId, onClose }: Props) {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#0d0d14] border-l border-white/[0.07] w-[420px] shrink-0">
+    <div className="flex flex-col h-full bg-card border-l border-border w-[420px] shrink-0">
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.07]">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-border">
         <div className="flex items-center gap-2">
           <Play size={14} className="text-indigo-400" />
-          <span className="text-white text-sm font-medium">Test Workflow</span>
+          <span className="text-foreground text-sm font-medium">Test Workflow</span>
         </div>
         <button
           onClick={onClose}
-          className="text-white/40 hover:text-white/70 transition-colors"
+          className="text-muted-foreground hover:text-foreground transition-colors"
         >
           <X size={16} />
         </button>
@@ -148,7 +148,7 @@ export default function WorkflowTestPanel({ campaignId, onClose }: Props) {
         {/* Config form */}
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <Label className="text-white/60 text-[11px] uppercase tracking-widest flex items-center gap-1.5">
+            <Label className="text-muted-foreground text-[11px] uppercase tracking-widest flex items-center gap-1.5">
               <Mail size={11} />
               Test email address
             </Label>
@@ -157,16 +157,16 @@ export default function WorkflowTestPanel({ campaignId, onClose }: Props) {
               value={testEmail}
               onChange={(e) => setTestEmail(e.target.value)}
               placeholder="recipient@example.com"
-              className="bg-white/5 border-white/10 text-white text-sm placeholder:text-white/20"
+              className="text-sm"
               disabled={running}
             />
-            <p className="text-white/30 text-[10px]">
+            <p className="text-muted-foreground text-[10px]">
               The workflow will send the email to this address and check for replies.
             </p>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label className="text-white/60 text-[11px] uppercase tracking-widest flex items-center gap-1.5">
+            <Label className="text-muted-foreground text-[11px] uppercase tracking-widest flex items-center gap-1.5">
               <Phone size={11} />
               Test phone number
             </Label>
@@ -175,18 +175,18 @@ export default function WorkflowTestPanel({ campaignId, onClose }: Props) {
               value={testPhone}
               onChange={(e) => setTestPhone(e.target.value)}
               placeholder="+917541006707"
-              className="bg-white/5 border-white/10 text-white text-sm placeholder:text-white/20"
+              className="text-sm"
               disabled={running}
             />
-            <p className="text-white/30 text-[10px]">
+            <p className="text-muted-foreground text-[10px]">
               Used as the call destination. Overrides the CALL node's phone when set.
             </p>
           </div>
 
           <div className="flex items-center justify-between py-1">
             <div className="flex flex-col gap-0.5">
-              <span className="text-white/60 text-[11px] uppercase tracking-widest">Skip wait nodes</span>
-              <span className="text-white/30 text-[10px]">Run instantly without waiting</span>
+              <span className="text-muted-foreground text-[11px] uppercase tracking-widest">Skip wait nodes</span>
+              <span className="text-muted-foreground/70 text-[10px]">Run instantly without waiting</span>
             </div>
             <Switch
               checked={skipWait}
@@ -241,7 +241,7 @@ export default function WorkflowTestPanel({ campaignId, onClose }: Props) {
 
             {/* Step-by-step logs */}
             <div className="flex flex-col gap-0.5">
-              <p className="text-white/40 text-[11px] uppercase tracking-widest mb-1">
+              <p className="text-muted-foreground text-[11px] uppercase tracking-widest mb-1">
                 Execution logs
               </p>
 

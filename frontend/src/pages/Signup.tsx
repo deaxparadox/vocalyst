@@ -92,6 +92,7 @@
 import { useForm } from "react-hook-form";
 import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
+import { useTheme } from "next-themes";
 import { formatAuthError, signup, validatePassword } from "@/services/auth";
 import Logo from "@/components/branding/Logo";
 import { loginPathWithRedirect } from "@/lib/redirect";
@@ -112,6 +113,8 @@ export default function Signup() {
 
   const nav = useNavigate();
   const [searchParams] = useSearchParams();
+  const { resolvedTheme } = useTheme();
+  const logoVariant = resolvedTheme === "light" ? "dark" : "light";
   const [error, setError] = useState("");
   const loginPath = loginPathWithRedirect(searchParams.get("redirect"));
 
@@ -126,7 +129,7 @@ export default function Signup() {
   };
 
   return (
-    <div className="min-h-screen bg-[#07070a] flex font-sans">
+    <div className="min-h-screen bg-background flex font-sans">
 
       {/* Left panel — branding */}
       <div className="hidden lg:flex w-[380px] xl:w-[440px] flex-shrink-0 flex-col justify-between p-8 xl:p-10 border-r border-white/[0.05] relative overflow-hidden">
@@ -140,7 +143,7 @@ export default function Signup() {
         />
 
         {/* Logo */}
-        <Logo variant="light" to="/" height={34} className="relative" />
+        <Logo variant={logoVariant} to="/" height={34} className="relative" />
 
         {/* Center quote */}
         <div className="relative">
@@ -186,7 +189,7 @@ export default function Signup() {
 
           {/* Mobile logo */}
           <div className="lg:hidden mb-8">
-            <Logo variant="light" to="/" height={32} />
+            <Logo variant={logoVariant} to="/" height={32} />
           </div>
 
           <h1
@@ -195,7 +198,7 @@ export default function Signup() {
           >
             Create your account
           </h1>
-          <p className="text-[13px] text-white/38 mb-8">
+          <p className="text-[13px] text-white/40 mb-8">
             Start your free pilot — no credit card required
           </p>
 
@@ -212,7 +215,7 @@ export default function Signup() {
                   className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all
                     ${errors.full_name
                       ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                      : "border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                      : "border-white/[0.08] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
                     }`}
                   {...register("full_name", { required: true })}
                 />
@@ -226,7 +229,7 @@ export default function Signup() {
                   className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all
                     ${errors.organization
                       ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                      : "border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                      : "border-white/[0.08] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
                     }`}
                   {...register("organization", { required: true })}
                 />
@@ -244,7 +247,7 @@ export default function Signup() {
                 className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all
                   ${errors.email
                     ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                    : "border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                    : "border-white/[0.08] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
                   }`}
                 {...register("email", { required: true })}
               />
@@ -261,7 +264,7 @@ export default function Signup() {
                 className={`w-full bg-white/[0.04] border rounded-[8px] px-3 py-2.5 text-[13px] text-white placeholder-white/20 outline-none transition-all
                   ${errors.password
                     ? "border-red-500/50 focus:border-red-500/70 focus:ring-2 focus:ring-red-500/10"
-                    : "border-white/[0.09] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
+                    : "border-white/[0.08] focus:border-violet-500/50 focus:ring-2 focus:ring-violet-500/10"
                   }`}
                 {...register("password", {
                   required: true,

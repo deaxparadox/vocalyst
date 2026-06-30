@@ -38,7 +38,7 @@ export default function CallConfigPanel({ config, onChange }: Props) {
     <div className="flex flex-col gap-5">
       {/* Playbook combobox */}
       <div className="flex flex-col gap-1.5">
-        <Label className="text-white/70 text-xs uppercase tracking-widest">
+        <Label className="text-muted-foreground text-xs uppercase tracking-widest">
           Playbook
         </Label>
 
@@ -48,43 +48,43 @@ export default function CallConfigPanel({ config, onChange }: Props) {
               variant="outline"
               role="combobox"
               aria-expanded={open}
-              className="w-full justify-between bg-white/5 border-white/10 text-white text-sm hover:bg-white/10 hover:text-white font-normal"
+              className="w-full justify-between text-sm font-normal"
             >
               {loading && !selected ? (
-                <span className="flex items-center gap-2 text-white/40">
+                <span className="flex items-center gap-2 text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Loading playbooks…
                 </span>
               ) : selected ? (
                 <span className="truncate">{selected.name}</span>
               ) : (
-                <span className="text-white/40">Select a playbook…</span>
+                <span className="text-muted-foreground">Select a playbook…</span>
               )}
-              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-white/40" />
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-muted-foreground" />
             </Button>
           </Popover.Trigger>
 
           <Popover.Portal>
             <Popover.Content
-              className="z-50 w-[var(--radix-popover-trigger-width)] rounded-md border border-white/10 bg-[#1a1a2e] shadow-xl"
+              className="z-50 w-[var(--radix-popover-trigger-width)] rounded-md border border-border bg-popover shadow-xl"
               sideOffset={4}
               align="start"
             >
               {/* Search input */}
-              <div className="border-b border-white/10 p-2">
+              <div className="border-b border-border p-2">
                 <Input
                   ref={searchRef}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search playbooks…"
-                  className="h-7 bg-white/5 border-white/10 text-white text-sm placeholder:text-white/30 focus-visible:ring-0 focus-visible:ring-offset-0"
+                  className="h-7 text-sm focus-visible:ring-0 focus-visible:ring-offset-0"
                 />
               </div>
 
               <div className="max-h-60 overflow-y-auto py-1">
                 {/* Loading state */}
                 {loading && (
-                  <div className="flex items-center gap-2 px-3 py-2 text-white/40 text-sm">
+                  <div className="flex items-center gap-2 px-3 py-2 text-muted-foreground text-sm">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Loading…
                   </div>
@@ -99,7 +99,7 @@ export default function CallConfigPanel({ config, onChange }: Props) {
                     </div>
                     <button
                       onClick={() => reload()}
-                      className="text-xs text-white/50 hover:text-white/80 underline"
+                      className="text-xs text-muted-foreground hover:text-foreground underline"
                     >
                       Try again
                     </button>
@@ -108,7 +108,7 @@ export default function CallConfigPanel({ config, onChange }: Props) {
 
                 {/* Empty state */}
                 {!loading && !error && filtered.length === 0 && (
-                  <div className="px-3 py-4 text-center text-sm text-white/40">
+                  <div className="px-3 py-4 text-center text-sm text-muted-foreground">
                     {search
                       ? "No playbooks match your search."
                       : "No playbooks found. Create one first."}
@@ -125,17 +125,17 @@ export default function CallConfigPanel({ config, onChange }: Props) {
                         onChange({ ...config, playbook_id: pb.id });
                         setOpen(false);
                       }}
-                      className="flex w-full items-center gap-2 px-3 py-2 text-sm text-white hover:bg-white/10 focus:bg-white/10 focus:outline-none"
+                      className="flex w-full items-center gap-2 px-3 py-2 text-sm text-popover-foreground hover:bg-muted focus:bg-muted focus:outline-none"
                     >
                       <Check
-                        className={`h-4 w-4 shrink-0 text-indigo-400 ${
+                        className={`h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400 ${
                           pb.id === config.playbook_id
                             ? "opacity-100"
                             : "opacity-0"
                         }`}
                       />
                       <span className="flex-1 text-left truncate">{pb.name}</span>
-                      <span className="text-[11px] text-white/30 capitalize shrink-0">
+                      <span className="text-[11px] text-muted-foreground capitalize shrink-0">
                         {pb.status}
                       </span>
                     </button>
@@ -150,7 +150,7 @@ export default function CallConfigPanel({ config, onChange }: Props) {
             Failed to load playbooks.{" "}
             <button
               onClick={() => reload()}
-              className="underline hover:text-red-300"
+              className="underline hover:text-red-600 dark:hover:text-red-300"
             >
               Retry
             </button>
@@ -160,7 +160,7 @@ export default function CallConfigPanel({ config, onChange }: Props) {
 
       {/* Retry count */}
       <div className="flex flex-col gap-1.5">
-        <Label className="text-white/70 text-xs uppercase tracking-widest">
+        <Label className="text-muted-foreground text-xs uppercase tracking-widest">
           Retry count
         </Label>
         <Input
@@ -174,16 +174,16 @@ export default function CallConfigPanel({ config, onChange }: Props) {
               retry_count: Math.max(0, parseInt(e.target.value, 10) || 0),
             })
           }
-          className="bg-white/5 border-white/10 text-white text-sm w-24"
+          className="text-sm w-24"
         />
-        <p className="text-white/30 text-[11px]">
+        <p className="text-muted-foreground text-[11px]">
           Number of retry attempts if the call fails.
         </p>
       </div>
 
       {/* Phone number override */}
       <div className="flex flex-col gap-1.5">
-        <Label className="text-white/70 text-xs uppercase tracking-widest">
+        <Label className="text-muted-foreground text-xs uppercase tracking-widest">
           Phone number override
         </Label>
         <Input
@@ -196,9 +196,9 @@ export default function CallConfigPanel({ config, onChange }: Props) {
               to_number: e.target.value || undefined,
             })
           }
-          className="bg-white/5 border-white/10 text-white text-sm placeholder:text-white/20"
+          className="text-sm"
         />
-        <p className="text-white/30 text-[11px]">
+        <p className="text-muted-foreground text-[11px]">
           When set, this number is called instead of the lead&apos;s phone.
           Use E.164 format (e.g. +917541006707).
         </p>

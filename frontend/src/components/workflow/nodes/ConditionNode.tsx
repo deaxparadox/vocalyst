@@ -29,22 +29,22 @@ export default function ConditionNode({ data, selected }: NodeProps<Node<NodeDat
       <BaseNode
         header={
           <>
-            <GitBranch size={13} className="text-yellow-300" />
-            <span className="text-[11px] font-bold uppercase tracking-widest text-yellow-200">
+            <GitBranch size={13} className="text-yellow-600 dark:text-yellow-300" />
+            <span className="text-[11px] font-bold uppercase tracking-widest text-yellow-700 dark:text-yellow-200">
               Condition
             </span>
           </>
         }
-        headerClass="bg-yellow-950/60 border-b border-yellow-800/50"
-        borderClass="border-yellow-700/60"
+        headerClass="bg-yellow-100 dark:bg-yellow-950/60 border-b border-yellow-200 dark:border-yellow-800/50"
+        borderClass="border-yellow-300 dark:border-yellow-700/60"
         label={data.label as string | undefined}
         selected={selected}
       >
         {conditionLabel && (
-          <p className="text-[10px] text-yellow-400/70 font-mono mb-1">{conditionLabel}</p>
+          <p className="text-[10px] text-yellow-600 dark:text-yellow-400/70 font-mono mb-1">{conditionLabel}</p>
         )}
         {/* Two labelled source handles side by side */}
-        <div className="flex justify-between mt-1 text-[10px] text-white/40 font-mono">
+        <div className="flex justify-between mt-1 text-[10px] text-foreground/40 font-mono">
           <span>TRUE</span>
           <span>FALSE</span>
         </div>

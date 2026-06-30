@@ -13,6 +13,7 @@
  * boundary before reaching the ReactFlow controlled-mode pipeline.
  */
 import { useCallback } from "react";
+import { useTheme } from "next-themes";
 import { LayoutTemplate, Plus } from "lucide-react";
 import {
   ReactFlow,
@@ -79,6 +80,9 @@ export default function WorkflowCanvas({
   onOpenTemplates,
   isLoading = false,
 }: WorkflowCanvasProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme !== "light";
+
   const onDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
@@ -86,9 +90,9 @@ export default function WorkflowCanvas({
 
   if (isLoading) {
     return (
-      <div className="flex-1 flex items-center justify-center bg-[#0a0a0f]">
-        <div className="flex flex-col items-center gap-3 text-white/40">
-          <div className="h-8 w-8 rounded-full border-2 border-white/20 border-t-white/60 animate-spin" />
+      <div className="flex-1 flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-3 text-muted-foreground">
+          <div className="h-8 w-8 rounded-full border-2 border-border border-t-foreground/60 animate-spin" />
           <span className="text-sm">Loading workflow…</span>
         </div>
       </div>
@@ -103,11 +107,11 @@ export default function WorkflowCanvas({
       {isEmpty && (
         <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
           <div className="flex flex-col items-center gap-5 pointer-events-auto">
-            <p className="text-white/30 text-sm">Start building your workflow</p>
+            <p className="text-muted-foreground text-sm">Start building your workflow</p>
             <div className="flex gap-3">
               <button
                 onClick={() => {/* Drag nodes from sidebar */}}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-white/[0.10] bg-white/[0.04] hover:bg-white/[0.08] text-white/60 hover:text-white text-[13px] transition-all"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-border bg-muted/40 hover:bg-muted text-foreground/60 hover:text-foreground text-[13px] transition-all"
               >
                 <Plus size={14} />
                 Start Blank
@@ -115,14 +119,14 @@ export default function WorkflowCanvas({
               {onOpenTemplates && (
                 <button
                   onClick={onOpenTemplates}
-                  className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-violet-700/50 bg-violet-900/30 hover:bg-violet-900/50 text-violet-300 hover:text-violet-200 text-[13px] transition-all"
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-violet-400/50 dark:border-violet-700/50 bg-violet-100 dark:bg-violet-900/30 hover:bg-violet-200 dark:hover:bg-violet-900/50 text-violet-600 dark:text-violet-300 hover:text-violet-700 dark:hover:text-violet-200 text-[13px] transition-all"
                 >
                   <LayoutTemplate size={14} />
                   Use Template
                 </button>
               )}
             </div>
-            <p className="text-white/20 text-xs">or drag a node from the left panel</p>
+            <p className="text-muted-foreground/60 text-xs">or drag a node from the left panel</p>
           </div>
         </div>
       )}
@@ -142,18 +146,18 @@ export default function WorkflowCanvas({
         fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
         defaultEdgeOptions={{ type: "smoothstep" }}
         connectionRadius={30}
-        colorMode="dark"
-        className="bg-[#0a0a0f]"
+        colorMode={isDark ? "dark" : "light"}
+        className="bg-background"
         proOptions={{ hideAttribution: true }}
       >
         <Background
           variant={BackgroundVariant.Dots}
           gap={20}
           size={1.2}
-          color="#ffffff18"
+          color={isDark ? "#ffffff18" : "#00000018"}
         />
         <Controls
-          className="!bg-[#18181f] !border-white/10 !shadow-xl [&_button]:!bg-[#18181f] [&_button]:!border-white/10 [&_button]:!text-white/60 [&_button:hover]:!bg-white/10"
+          className="!bg-card !border-border !shadow-xl [&_button]:!bg-card [&_button]:!border-border [&_button]:!text-foreground/60 [&_button:hover]:!bg-muted"
         />
         <MiniMap
           nodeColor={(n) => {
@@ -168,8 +172,8 @@ export default function WorkflowCanvas({
             };
             return map[type] ?? "#6b7280";
           }}
-          className="!bg-[#18181f] !border-white/10"
-          maskColor="#00000088"
+          className="!bg-card !border-border"
+          maskColor={isDark ? "#00000088" : "#ffffff88"}
         />
       </ReactFlow>
     </div>

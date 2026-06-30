@@ -48,14 +48,14 @@ export default function KeywordChips({
       {values.map((v, i) => (
         <span
           key={`${v}-${i}`}
-          className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 border border-violet-400/25 text-[11px] text-violet-100 px-2 py-0.5"
+          className="inline-flex items-center gap-1 rounded-full bg-violet-500/15 border border-violet-400/25 text-[11px] text-violet-700 dark:text-violet-100 px-2 py-0.5"
         >
           {v}
           {!disabled && (
             <button
               type="button"
               onClick={() => remove(i)}
-              className="text-violet-200/70 hover:text-white"
+              className="text-violet-600/70 dark:text-violet-200/70 hover:text-violet-800 dark:hover:text-white"
               aria-label={`Remove ${v}`}
             >
               <X size={11} />

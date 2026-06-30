@@ -216,9 +216,9 @@ export default function LeadFormDialog({
           <div className="flex items-start gap-3">
             <div className="h-9 w-9 shrink-0 rounded-[10px] bg-violet-500/10 border border-violet-500/25 flex items-center justify-center">
               {isEdit ? (
-                <Pencil size={15} className="text-violet-300" />
+                <Pencil size={15} className="text-violet-600 dark:text-violet-300" />
               ) : (
-                <UserPlus size={15} className="text-violet-300" />
+                <UserPlus size={15} className="text-violet-600 dark:text-violet-300" />
               )}
             </div>
             <div>

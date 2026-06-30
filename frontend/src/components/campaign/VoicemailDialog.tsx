@@ -181,7 +181,7 @@ export default function VoicemailDialog({
         <DialogHeader className="px-5 pt-5 pb-4 border-b border-white/[0.06]">
           <div className="flex items-start gap-3">
             <div className="h-9 w-9 shrink-0 rounded-[10px] bg-violet-500/10 border border-violet-500/25 flex items-center justify-center">
-              <Voicemail size={16} className="text-violet-300" />
+              <Voicemail size={16} className="text-violet-600 dark:text-violet-300" />
             </div>
             <div className="min-w-0">
               <DialogTitle className="text-[15px] text-white">
@@ -251,7 +251,7 @@ export default function VoicemailDialog({
 
               {savedUrl && !file && (
                 <div className="flex items-center justify-between gap-2 rounded-[10px] border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-2">
-                  <div className="min-w-0 flex items-center gap-2 text-[12px] text-emerald-200">
+                  <div className="min-w-0 flex items-center gap-2 text-[12px] text-emerald-700 dark:text-emerald-200">
                     <CheckCircle2 size={13} className="shrink-0" />
                     <span className="truncate">Recording configured</span>
                   </div>
@@ -259,7 +259,7 @@ export default function VoicemailDialog({
                     href={savedUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[11px] text-emerald-300 hover:text-emerald-200 inline-flex items-center gap-1 shrink-0"
+                    className="text-[11px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-800 dark:hover:text-emerald-200 inline-flex items-center gap-1 shrink-0"
                   >
                     Open <ExternalLink size={11} />
                   </a>
@@ -441,7 +441,7 @@ function StatusCard({
       <div
         className={cn(
           "text-[12px] mt-0.5 inline-flex items-center gap-1",
-          ok ? "text-emerald-300" : "text-white/45"
+          ok ? "text-emerald-700 dark:text-emerald-300" : "text-white/45"
         )}
       >
         {ok ? <CheckCircle2 size={12} /> : <XCircle size={12} />}

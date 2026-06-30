@@ -69,7 +69,7 @@ const SENTIMENT_STYLES: Record<Sentiment, { label: string; className: string }> 
   {
     positive: {
       label: "Positive",
-      className: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
+      className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25",
     },
     neutral: {
       label: "Neutral",
@@ -77,7 +77,7 @@ const SENTIMENT_STYLES: Record<Sentiment, { label: string; className: string }> 
     },
     negative: {
       label: "Negative",
-      className: "bg-red-500/10 text-red-300 border-red-500/25",
+      className: "bg-red-500/10 text-red-700 dark:text-red-300 border-red-500/25",
     },
   };
 
@@ -197,7 +197,7 @@ export default function Transcripts() {
 
             <div className="flex-1 overflow-y-auto min-h-0">
               {listError ? (
-                <div className="py-8 px-4 text-[12px] text-red-300">
+                <div className="py-8 px-4 text-[12px] text-red-600 dark:text-red-300">
                   {listError}
                 </div>
               ) : loadingList ? (
@@ -261,7 +261,7 @@ export default function Transcripts() {
                           <span>{formatDuration(c.duration_ms)}</span>
                         )}
                         {c.qualification_score != null && (
-                          <span className="ml-auto text-violet-300 font-medium">
+                          <span className="ml-auto text-violet-600 dark:text-violet-300 font-medium">
                             {c.qualification_score}/100
                           </span>
                         )}
@@ -443,7 +443,7 @@ function TranscriptDetail({
             {call.lead_id && (
               <Link
                 to={`/leads?id=${call.lead_id}`}
-                className="inline-flex items-center gap-1 mt-1.5 text-[11px] text-violet-400 hover:text-violet-300 transition-colors"
+                className="inline-flex items-center gap-1 mt-1.5 text-[11px] text-violet-600 dark:text-violet-400 hover:text-violet-700 dark:hover:text-violet-300 transition-colors"
               >
                 <ExternalLink size={11} />
                 {call.lead_name ? `View CRM: ${call.lead_name}` : "View lead in CRM"}
@@ -513,7 +513,7 @@ function TranscriptDetail({
           <span>{call.total_turns} turns</span>
           <span>{call.total_tokens} tokens</span>
           {call.qualification_score != null && (
-            <span className="sm:ml-auto text-violet-300">
+            <span className="sm:ml-auto text-violet-600 dark:text-violet-300">
               score {call.qualification_score}/100
             </span>
           )}
@@ -525,7 +525,7 @@ function TranscriptDetail({
         <div className="p-5 border-b border-white/[0.05] bg-violet-500/[0.03]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <span className="inline-flex items-center justify-center h-6 w-6 rounded-[6px] bg-violet-500/15 border border-violet-500/25 text-violet-200">
+              <span className="inline-flex items-center justify-center h-6 w-6 rounded-[6px] bg-violet-500/15 border border-violet-500/25 text-violet-600 dark:text-violet-200">
                 <Sparkles size={12} />
               </span>
               <span className="text-[12px] font-medium text-white/85">
@@ -556,7 +556,7 @@ function TranscriptDetail({
                 {displayQualification.answered_fields.map((f) => (
                   <span
                     key={f}
-                    className="inline-flex items-center h-5 px-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-300"
+                    className="inline-flex items-center h-5 px-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[11px] text-emerald-700 dark:text-emerald-300"
                   >
                     {f}
                   </span>
@@ -576,7 +576,7 @@ function TranscriptDetail({
           <div className="text-[12px] text-white/45">Loading transcript…</div>
         )}
         {error && (
-          <div className="text-[12px] text-red-300 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">
+          <div className="text-[12px] text-red-600 dark:text-red-300 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">
             {error}
           </div>
         )}
@@ -621,10 +621,10 @@ function TurnRow({ turn, elapsedMs }: { turn: TranscriptEntry; elapsedMs: number
         className={cn(
           "shrink-0 inline-flex items-center justify-center w-7 h-7 rounded-full border text-[10px] font-medium",
           isAssistant
-            ? "bg-violet-500/10 border-violet-500/25 text-violet-200"
+            ? "bg-violet-500/10 border-violet-500/25 text-violet-600 dark:text-violet-200"
             : isUser
             ? "bg-white/[0.05] border-white/[0.08] text-white/75"
-            : "bg-sky-500/10 border-sky-500/25 text-sky-200"
+            : "bg-sky-500/10 border-sky-500/25 text-sky-600 dark:text-sky-200"
         )}
       >
         {tag}
@@ -639,7 +639,7 @@ function TurnRow({ turn, elapsedMs }: { turn: TranscriptEntry; elapsedMs: number
           {turn.latency_ms != null && (
             <>
               <span>·</span>
-              <span className="text-violet-300/70">{turn.latency_ms}ms</span>
+              <span className="text-violet-600/70 dark:text-violet-300/70">{turn.latency_ms}ms</span>
             </>
           )}
         </div>

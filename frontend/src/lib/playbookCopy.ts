@@ -28,9 +28,9 @@ export const FRAMEWORK_META: Record<
 };
 
 export const FRAMEWORK_PILL_CLASS: Record<PlaybookFramework, string> = {
-  BANT: "bg-violet-500/10 text-violet-200 border-violet-400/25",
-  MEDDICC: "bg-sky-500/10 text-sky-200 border-sky-400/25",
-  CUSTOM: "bg-emerald-500/10 text-emerald-200 border-emerald-400/25",
+  BANT: "bg-violet-500/10 text-violet-700 dark:text-violet-200 border-violet-400/25",
+  MEDDICC: "bg-sky-500/10 text-sky-700 dark:text-sky-200 border-sky-400/25",
+  CUSTOM: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 border-emerald-400/25",
 };
 
 export const STATUS_META: Record<
@@ -39,12 +39,12 @@ export const STATUS_META: Record<
 > = {
   draft: {
     label: "Draft",
-    pill: "bg-amber-500/10 text-amber-200 border-amber-400/25",
+    pill: "bg-amber-500/10 text-amber-700 dark:text-amber-200 border-amber-400/25",
     description: "Editable. Not yet used by any call.",
   },
   active: {
     label: "Live",
-    pill: "bg-emerald-500/10 text-emerald-200 border-emerald-400/25",
+    pill: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 border-emerald-400/25",
     description: "Published version is being used by calls.",
   },
   archived: {
@@ -64,15 +64,15 @@ export const QUAL_STATUS_META: Record<
   },
   in_progress: {
     label: "In progress",
-    pill: "bg-amber-500/10 text-amber-200 border-amber-400/25",
+    pill: "bg-amber-500/10 text-amber-700 dark:text-amber-200 border-amber-400/25",
   },
   qualified: {
     label: "Qualified",
-    pill: "bg-emerald-500/10 text-emerald-200 border-emerald-400/25",
+    pill: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-200 border-emerald-400/25",
   },
   disqualified: {
     label: "Disqualified",
-    pill: "bg-rose-500/10 text-rose-200 border-rose-400/25",
+    pill: "bg-rose-500/10 text-rose-700 dark:text-rose-200 border-rose-400/25",
   },
 };
 

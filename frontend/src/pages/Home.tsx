@@ -46,7 +46,7 @@ export default function Home() {
   }, [location.pathname, location.hash]);
 
   return (
-    <div className="relative min-h-screen bg-[#05060f] text-white/80 overflow-x-hidden font-sans antialiased">
+    <div className="lp relative min-h-screen bg-[#05060f] text-white/80 overflow-x-hidden font-sans antialiased">
       {/* Global dark background: dot grid + brand glows */}
       <div className="pointer-events-none fixed inset-0 z-0">
         {/* dot grid */}
