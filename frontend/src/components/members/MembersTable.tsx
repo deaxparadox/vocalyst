@@ -43,6 +43,15 @@ function roleLabel(role: Role) {
   return role.charAt(0).toUpperCase() + role.slice(1);
 }
 
+/** Role hierarchy for the "Edit role" action: Owner can edit Admin/Agent/
+ * Member (Owner-to-Owner changes go through Transfer Ownership instead);
+ * Admin can edit Agent/Member only; Agent/Member can never edit anyone. */
+function canEditMemberRole(actorRole: Role | null | undefined, targetRole: Role) {
+  if (actorRole === "owner") return targetRole !== "owner";
+  if (actorRole === "admin") return targetRole === "agent" || targetRole === "member";
+  return false;
+}
+
 export function MembersTable({
   members,
   loading,
@@ -105,7 +114,8 @@ export function MembersTable({
 
             // Permission gates that mirror the backend so the UI never offers
             // an action that the server will reject.
-            const canEditRole = canManage && !isSelf;
+            const canEditRole =
+              canManage && !isSelf && canEditMemberRole(currentRole, m.role);
             const canRemove = canManage && !isSelf && (!isOwner || isOwnerActor) && !isLastOwner;
             const canResetPassword =
               canManage && !isSelf && (!isOwner || isOwnerActor);
@@ -168,42 +178,41 @@ export function MembersTable({
                         </DropdownMenuLabel>
                         <DropdownMenuSeparator className="bg-white/[0.06]" />
 
-                        <DropdownMenuSub>
-                          <DropdownMenuSubTrigger
-                            disabled={!canEditRole}
-                            className="text-[12px]"
-                          >
-                            Edit role
-                          </DropdownMenuSubTrigger>
-                          <DropdownMenuSubContent className="bg-[#111114] border-white/[0.08]">
-                            <DropdownMenuRadioGroup
-                              value={m.role}
-                              onValueChange={(v) =>
-                                onChangeRole(m, v as Role)
-                              }
-                            >
-                              {ROLE_OPTIONS.map((r) => {
-                                const promotingToOwner =
-                                  r === "owner" && m.role !== "owner";
-                                const demotingLastOwner =
-                                  m.role === "owner" && r !== "owner" && isLastOwner;
-                                const disabled =
-                                  (promotingToOwner && !isOwnerActor) ||
-                                  demotingLastOwner;
-                                return (
-                                  <DropdownMenuRadioItem
-                                    key={r}
-                                    value={r}
-                                    disabled={disabled}
-                                    className="text-[12px] capitalize"
-                                  >
-                                    {roleLabel(r)}
-                                  </DropdownMenuRadioItem>
-                                );
-                              })}
-                            </DropdownMenuRadioGroup>
-                          </DropdownMenuSubContent>
-                        </DropdownMenuSub>
+                        {canEditRole && (
+                          <DropdownMenuSub>
+                            <DropdownMenuSubTrigger className="text-[12px]">
+                              Edit role
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent className="bg-[#111114] border-white/[0.08]">
+                              <DropdownMenuRadioGroup
+                                value={m.role}
+                                onValueChange={(v) =>
+                                  onChangeRole(m, v as Role)
+                                }
+                              >
+                                {ROLE_OPTIONS.map((r) => {
+                                  const promotingToOwner =
+                                    r === "owner" && m.role !== "owner";
+                                  const demotingLastOwner =
+                                    m.role === "owner" && r !== "owner" && isLastOwner;
+                                  const disabled =
+                                    (promotingToOwner && !isOwnerActor) ||
+                                    demotingLastOwner;
+                                  return (
+                                    <DropdownMenuRadioItem
+                                      key={r}
+                                      value={r}
+                                      disabled={disabled}
+                                      className="text-[12px] capitalize"
+                                    >
+                                      {roleLabel(r)}
+                                    </DropdownMenuRadioItem>
+                                  );
+                                })}
+                              </DropdownMenuRadioGroup>
+                            </DropdownMenuSubContent>
+                          </DropdownMenuSub>
+                        )}
 
                         <DropdownMenuItem
                           disabled={!canResetPassword}
