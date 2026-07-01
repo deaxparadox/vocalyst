@@ -60,11 +60,11 @@ const SECTIONS: Section[] = [
           campaign</em>, pick your playbook + lead list, set business hours,
           then <em>Launch</em>. The agent dials within your calling window.
         </Step>
-        <Callout tone="violet">
+        {/* <Callout tone="violet">
           Want to dry-run first? Use{" "}
           <Crumb to="/calls">Calls → Browser test room</Crumb> to talk to the
           AI agent through your mic before any real numbers are dialed.
-        </Callout>
+        </Callout> */}
       </Body>
     ),
   },
@@ -211,11 +211,11 @@ const SECTIONS: Section[] = [
           a quick speech-to-text smoke check — handy for verifying audio
           before you commit to a longer call.
         </P>
-        <Callout tone="amber">
+        {/* <Callout tone="amber">
           Real audio bridging requires <Code>LIVEKIT_SIP_URI</Code> plus a SIP
           trunk configured in LiveKit Cloud. Without it, calls will queue but
           the agent won't hear the lead.
-        </Callout>
+        </Callout> */}
       </Body>
     ),
   },
