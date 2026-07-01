@@ -160,10 +160,10 @@ export default function Calls() {
           >
             Calls
           </h1>
-          <p className="text-[12px] sm:text-[13px] text-white/35 mt-0.5">
+          {/* <p className="text-[12px] sm:text-[13px] text-white/35 mt-0.5">
             LiveKit audio rooms · GPT-4o assistant · Deepgram transcription ·
             Twilio outbound dialer
-          </p>
+          </p> */}
         </div>
 
         {/* Mode tabs: browser-test room vs. real PSTN dialer */}
@@ -892,9 +892,9 @@ function DialerForm({
           <div className="text-[14px] font-semibold text-white">
             Outbound dialer
           </div>
-          <div className="text-[11px] text-white/40">
+          {/* <div className="text-[11px] text-white/40">
             Twilio PSTN → LiveKit SIP → AI agent
-          </div>
+          </div> */}
         </div>
       </div>
 
