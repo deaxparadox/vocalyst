@@ -88,7 +88,7 @@ export default function Calls() {
 
   const [draftRoom, setDraftRoom] = useState<string>(defaultRoomName());
   const [playbookId, setPlaybookId] = useState<string>("");
-  const [mode, setMode] = useState<"browser" | "phone">("browser");
+  const [mode, setMode] = useState<"browser" | "phone">("phone");
   const {
     playbooks,
     reload: reloadPlaybooks,
@@ -168,7 +168,7 @@ export default function Calls() {
 
         {/* Mode tabs: browser-test room vs. real PSTN dialer */}
         <div className="inline-flex max-w-full overflow-x-auto rounded-[10px] border border-white/[0.07] bg-white/[0.02] p-1">
-          <button
+          {/* <button
             type="button"
             onClick={() => setMode("browser")}
             className={`px-3 py-1.5 text-[12px] font-medium rounded-[7px] transition-colors ${
@@ -178,7 +178,7 @@ export default function Calls() {
             }`}
           >
             Browser test room
-          </button>
+          </button> */}
           <button
             type="button"
             onClick={() => setMode("phone")}

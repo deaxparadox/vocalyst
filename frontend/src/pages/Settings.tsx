@@ -1,11 +1,10 @@
+import type { ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+
 import AppLayout from "@/components/layout/AppLayout";
 
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import SettingsSidebar from "@/components/settings/SettingsSidebar";
 
 import MembersCard from "@/components/settings/MembersCard";
 import OrganizationCard from "@/components/settings/OrganizationCard";
@@ -17,13 +16,53 @@ import ConnectedAccountsCard from "@/components/settings/ConnectedAccountsCard";
 import EmailSettingsCard from "@/components/settings/EmailSettingsCard";
 import KnowledgeCard from "@/components/settings/KnowledgeCard";
 import { canManageMembers, useMe } from "@/store/me";
+import {
+  visibleSettingsTabs,
+  type SettingsTabId,
+} from "@/components/settings/settingsNav";
+
+const TAB_CONTENT: Record<SettingsTabId, ReactNode> = {
+  members: <MembersCard />,
+  organization: <OrganizationCard />,
+  knowledge: <KnowledgeCard />,
+  profile: <ProfileCard />,
+  appearance: <AppearanceCard />,
+  security: <SecurityCard />,
+  integrations: (
+    <div className="space-y-8">
+      <CalendarIntegrationCard />
+      <ConnectedAccountsCard />
+      <EmailSettingsCard />
+    </div>
+  ),
+};
 
 export default function Settings() {
   const me = useMe((s) => s.data);
   const admin = canManageMembers(me?.role);
+  const tabs = visibleSettingsTabs(me?.role);
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const defaultTab: SettingsTabId = admin ? "members" : "profile";
+  const requestedTab = searchParams.get("tab");
+  const activeTab = tabs.some((tab) => tab.id === requestedTab)
+    ? (requestedTab as SettingsTabId)
+    : defaultTab;
+
+  function handleTabChange(value: string) {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set("tab", value);
+        return next;
+      },
+      { replace: true }
+    );
+  }
+
   return (
     <AppLayout>
-      <div className="space-y-6 sm:space-y-8 max-w-5xl">
+      <div className="space-y-6 sm:space-y-8 max-w-6xl">
         <div>
           <h1 className="text-xl sm:text-2xl font-medium text-white">
             Settings
@@ -33,94 +72,19 @@ export default function Settings() {
           </p>
         </div>
 
-        <Tabs defaultValue={admin ? "members" : "profile"}>
-          <TabsList className="bg-transparent border-b border-white/[0.05] rounded-none w-full justify-start h-auto p-0 gap-1 overflow-x-auto flex-nowrap [&_[data-slot=tabs-trigger]]:flex-none [&_[data-slot=tabs-trigger]]:shrink-0">
-            {admin && (
-              <>
-                <TabsTrigger
-                  value="members"
-                  className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px"
-                >
-                  Members
-                </TabsTrigger>
-                <TabsTrigger
-                  value="organization"
-                  className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px"
-                >
-                  Organization
-                </TabsTrigger>
-              </>
-            )}
-            <TabsTrigger
-              value="knowledge"
-              className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px shrink-0"
-            >
-              Company Knowledge
-            </TabsTrigger>
-            <TabsTrigger
-              value="profile"
-              className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px"
-            >
-              Profile
-            </TabsTrigger>
-            <TabsTrigger
-              value="appearance"
-              className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px"
-            >
-              Appearance
-            </TabsTrigger>
-            <TabsTrigger
-              value="security"
-              className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px"
-            >
-              Security
-            </TabsTrigger>
-            {admin && (
-              <TabsTrigger
-                value="integrations"
-                className="data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-violet-500 rounded-none text-white/50 text-[13px] px-3 pb-2.5 pt-0 -mb-px shrink-0"
-              >
-                Integrations
-              </TabsTrigger>
-            )}
-          </TabsList>
+        <Tabs
+          orientation="vertical"
+          value={activeTab}
+          onValueChange={handleTabChange}
+          className="flex-col sm:flex-row items-start gap-6 sm:gap-8"
+        >
+          <SettingsSidebar tabs={tabs} />
 
-          {admin && (
-            <TabsContent value="members" className="mt-6">
-              <MembersCard />
+          {tabs.map((tab) => (
+            <TabsContent key={tab.id} value={tab.id} className="mt-0 w-full">
+              {TAB_CONTENT[tab.id]}
             </TabsContent>
-          )}
-
-          {admin && (
-            <TabsContent value="organization" className="mt-6">
-              <OrganizationCard />
-            </TabsContent>
-          )}
-
-          <TabsContent value="knowledge" className="mt-6">
-            <KnowledgeCard />
-          </TabsContent>
-
-          <TabsContent value="profile" className="mt-6">
-            <ProfileCard />
-          </TabsContent>
-
-          <TabsContent value="appearance" className="mt-6">
-            <AppearanceCard />
-          </TabsContent>
-
-          <TabsContent value="security" className="mt-6">
-            <SecurityCard />
-          </TabsContent>
-
-          {admin && (
-            <TabsContent value="integrations" className="mt-6 space-y-8">
-              <CalendarIntegrationCard />
-              <ConnectedAccountsCard />
-              <EmailSettingsCard />
-            </TabsContent>
-          )}
-
+          ))}
         </Tabs>
       </div>
     </AppLayout>
