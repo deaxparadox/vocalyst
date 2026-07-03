@@ -1,11 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import case, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from common.security.authorization import require_role
 from common.security.dependencies import get_current_user
 from common.security.roles import Role
-from common.security.status import MembershipStatus
 from database.dependencies import get_db
 from modules.auth.audit_model import AuditLog
 from modules.auth.dependencies import get_current_org
@@ -19,12 +18,14 @@ from modules.auth.schema import (
     ForgotPasswordInput,
     LoginInput,
     LogoutInput,
+    OrganizationSummary,
     RefreshInput,
     RegisterInput,
     ResetPasswordInput,
+    SelectOrganizationInput,
 )
 from modules.auth.service import AuthService
-from modules.auth.tenant import get_current_tenant
+from modules.auth.tenant import get_current_tenant, resolve_membership
 
 router = APIRouter(
     prefix="/auth",
@@ -57,27 +58,11 @@ async def me(
     if not user:
         raise HTTPException(404, "User not found")
 
-    role_rank = case(
-        (Membership.role == Role.OWNER, 0),
-        (Membership.role == Role.ADMIN, 1),
-        (Membership.role == Role.AGENT, 2),
-        (Membership.role == Role.MEMBER, 3),
-        else_=99,
-    )
-    status_rank = case(
-        (Membership.status == MembershipStatus.ACTIVE, 0),
-        else_=1,
-    )
-    row = db.execute(
-        select(Membership, Organization)
-        .join(Organization, Organization.id == Membership.organization_id)
-        .where(Membership.user_id == user.id)
-        .order_by(status_rank, role_rank, Membership.created_at.desc())
-        .limit(1)
-    ).first()
-
-    membership = row[0] if row else None
-    org = row[1] if row else None
+    # Shares the exact same membership-ranking logic as get_current_tenant
+    # (modules/auth/tenant.py) — previously this endpoint re-implemented
+    # the ranking independently, risking the two drifting out of sync.
+    membership = resolve_membership(db, user.id)
+    org = db.get(Organization, membership.organization_id) if membership else None
 
     return {
         "id": str(user.id),
@@ -117,6 +102,31 @@ async def refresh(
     db: Session = Depends(get_db),
 ):
     return AuthService.refresh(db, data)
+
+
+@router.post("/select-organization")
+async def select_organization(
+    data: SelectOrganizationInput,
+    payload=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Switch which organization the caller's session is pinned to.
+
+    The only supported way to move between orgs — replaces the invisible,
+    per-request tenant re-derivation responsible for the 2026-07-02
+    incident (docs/INCIDENT_REPORT_2026-07-02.md) with an explicit,
+    audited action.
+    """
+    return AuthService.select_organization(db, payload["sub"], data)
+
+
+@router.get("/organizations", response_model=list[OrganizationSummary])
+async def organizations(
+    payload=Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """List every org the caller belongs to, for the org switcher."""
+    return AuthService.list_organizations(db, payload["sub"])
 
 
 @router.post("/logout")

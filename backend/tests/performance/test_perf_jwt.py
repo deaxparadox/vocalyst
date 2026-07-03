@@ -23,7 +23,7 @@ ITERATIONS = int(os.environ.get("PERF_JWT_REQUESTS", "400"))
 def _worker() -> tuple[bool, float]:
     started = time.perf_counter()
     try:
-        token = create_token(str(uuid.uuid4()))
+        token = create_token(str(uuid.uuid4()), str(uuid.uuid4()))
         payload = decode_token(token)
         ok = payload is not None
     except Exception:

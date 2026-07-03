@@ -76,6 +76,17 @@ class ResetPasswordInput(BaseModel):
         return _validate_password(v)
 
 
+class SelectOrganizationInput(BaseModel):
+    organization_id: str = Field(min_length=1, max_length=64)
+    refresh_token: str = Field(min_length=1, max_length=4096)
+
+
+class OrganizationSummary(BaseModel):
+    id: str
+    name: str
+    role: str
+
+
 # ---------------------------------------------------------------------------
 # Audit log response model (org-scoped, paginated)
 # ---------------------------------------------------------------------------

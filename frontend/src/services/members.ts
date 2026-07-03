@@ -50,8 +50,8 @@ export async function updateRole(
 
 export async function resetMemberPassword(
   membership_id: string
-): Promise<{ temp_password: string; email_sent: boolean }> {
-  const res = await api.post<{ temp_password: string; email_sent: boolean }>(
+): Promise<{ message: string; email_sent: boolean }> {
+  const res = await api.post<{ message: string; email_sent: boolean }>(
     `/members/${membership_id}/reset-password`
   );
   return res.data;

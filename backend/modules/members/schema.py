@@ -34,7 +34,7 @@ class UpdateRoleInput(BaseModel):
 
 
 class ResetPasswordOut(BaseModel):
-    temp_password: str
+    message: str
     email_sent: bool = False
 
 

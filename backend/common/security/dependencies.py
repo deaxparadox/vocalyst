@@ -32,4 +32,16 @@ def get_current_user(
             "Unauthorized",
         )
 
+    # Access and refresh tokens are signed with the same secret/algorithm
+    # (see common.security.jwt), so a refresh token is otherwise
+    # structurally indistinguishable from an access token. Reject it here
+    # so a leaked/logged refresh token can't be replayed as a bearer
+    # credential against any authenticated endpoint.
+    if payload.get("type") == "refresh":
+
+        raise HTTPException(
+            401,
+            "Unauthorized",
+        )
+
     return payload

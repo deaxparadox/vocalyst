@@ -1,6 +1,7 @@
 import logging
 import secrets
 import uuid
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from modules.auth.membership_model import Membership
 from modules.auth.model import User
 from modules.auth.organization_model import Organization
 from modules.auth.repository import AuthRepository
+from modules.auth.service import AuthService
 from modules.members.repository import MembersRepository
 from modules.organization_email.service import OrganizationEmailService
 
@@ -196,7 +198,17 @@ class MembersService:
 
     @staticmethod
     def reset_password(db: Session, tenant, membership_id: str) -> dict:
-        """Generate a fresh temp password, hash + persist it, and email the member.
+        """Email the member a secure password-reset link.
+
+        This never generates or returns a usable credential to the
+        requesting admin. Because a user's password is a single global
+        field (not scoped per org membership), an admin who could see or
+        set that password directly would be able to sign in as that user
+        in EVERY organization they belong to, not just this one — this
+        endpoint instead reuses the same token-based reset flow as
+        self-service "forgot password" (AuthService.build_password_reset_url
+        / AuthRepository.get_user_by_reset_token), so only the target user
+        ever sees a credential.
 
         Permission model:
         - Cannot reset your own password through this admin endpoint.
@@ -218,9 +230,9 @@ class MembersService:
         if target_role == Role.OWNER.value and tenant["role"] != Role.OWNER.value:
             raise HTTPException(403, "Only an Owner can reset another Owner's password")
 
-        temp_password = _gen_temp_password()
-        user.password_hash = hash_password(temp_password)
-        membership.status = MembershipStatus.PENDING
+        token = secrets.token_urlsafe(32)
+        user.reset_token = token
+        user.reset_token_expires_at = datetime.utcnow() + timedelta(hours=1)
 
         _log(
             db,
@@ -230,10 +242,14 @@ class MembersService:
         )
         db.commit()
 
+        org = db.get(Organization, tenant["organization_id"])
+        actor = db.get(User, tenant["user_id"])
         rendered = password_reset_email(
             full_name=user.full_name,
             email=user.email,
-            temp_password=temp_password,
+            reset_url=AuthService.build_password_reset_url(token),
+            organization_name=org.name if org else "your team",
+            actor_name=actor.full_name if actor else None,
         )
         email_sent = OrganizationEmailService.send_transactional_email(
             db,
@@ -244,7 +260,10 @@ class MembersService:
             html_body=rendered.html,
         )
 
-        return {"temp_password": temp_password, "email_sent": email_sent}
+        return {
+            "message": "A password reset link was sent to the member's email.",
+            "email_sent": email_sent,
+        }
 
     @staticmethod
     def remove(db: Session, tenant, membership_id: str) -> dict:

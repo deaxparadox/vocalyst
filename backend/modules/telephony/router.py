@@ -23,7 +23,7 @@ from common.security.jwt import decode_token
 from common.security.roles import Role
 from config.settings import settings
 from database.dependencies import get_db
-from modules.auth.tenant import resolve_tenant
+from modules.auth.tenant import resolve_tenant_from_claims
 from modules.telephony.dependencies import (
     get_telephony_service,
     get_twilio_client,
@@ -111,9 +111,9 @@ def get_initiate_principal(
     if credentials is None:
         raise HTTPException(401, "Unauthorized")
     payload = decode_token(credentials.credentials)
-    if not payload or not payload.get("sub"):
+    if not payload or not payload.get("sub") or payload.get("type") == "refresh":
         raise HTTPException(401, "Unauthorized")
-    tenant = resolve_tenant(db, payload["sub"])
+    tenant = resolve_tenant_from_claims(db, payload)
     if str(tenant["role"]) not in _INITIATE_ROLES:
         raise HTTPException(403, "Permission denied")
     return tenant

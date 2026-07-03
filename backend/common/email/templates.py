@@ -198,33 +198,38 @@ def password_reset_email(
     *,
     full_name: str,
     email: str,
-    temp_password: str,
+    reset_url: str,
+    organization_name: str,
+    actor_name: str | None = None,
 ) -> RenderedEmail:
-    """Sent when an admin resets a member's password."""
+    """Sent when an admin triggers a password reset for a member.
 
-    login_url = settings.APP_LOGIN_URL
-    subject = f"Your {settings.APP_NAME} password was reset"
+    Emails a secure, single-use reset link rather than a plaintext
+    password — the admin who triggers this never sees or receives a
+    credential that would let them sign in as the target user.
+    """
+
+    actor = actor_name or "An administrator"
+    subject = f"Reset your {settings.APP_NAME} password"
 
     text = f"""Hi {full_name},
 
-An admin reset your {settings.APP_NAME} password. You can now sign in with the
-temporary password below and change it from your account settings.
+{actor} at {organization_name} requested a password reset for your {settings.APP_NAME} account.
 
-  Email:    {email}
-  Password: {temp_password}
+Click the link below to set a new password. This link expires in 1 hour:
 
-Login link: {login_url}
+{reset_url}
 
-If you didn't expect this, contact your administrator immediately.
+If you didn't expect this, you can ignore this email — your password will not change.
 
 — The {settings.APP_NAME} team
 """
 
     safe_name = html.escape(full_name)
-    safe_email = html.escape(email)
-    safe_pw = html.escape(temp_password)
+    safe_org = html.escape(organization_name)
+    safe_actor = html.escape(actor)
     safe_app = html.escape(settings.APP_NAME)
-    safe_url = html.escape(login_url)
+    safe_url = html.escape(reset_url)
 
     html_body = f"""<!DOCTYPE html>
 <html>
@@ -241,42 +246,31 @@ If you didn't expect this, contact your administrator immediately.
             <tr>
               <td style="padding:8px 32px 0 32px;">
                 <h1 style="margin:0;font-size:22px;font-weight:600;color:#ffffff;line-height:1.3;">
-                  Your password was reset
+                  Reset your password
                 </h1>
                 <p style="margin:12px 0 0 0;font-size:14px;color:rgba(255,255,255,0.55);line-height:1.55;">
-                  Hi {safe_name}, an admin reset your {safe_app} password. Use the temporary password below to sign in, then change it from your account settings.
+                  Hi {safe_name}, {safe_actor} at <strong style="color:#fff;font-weight:500;">{safe_org}</strong> requested a password reset for your account. Click below to set a new password. This link expires in 1 hour.
                 </p>
               </td>
             </tr>
             <tr>
-              <td style="padding:24px 32px 8px 32px;">
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:10px;">
-                  <tr>
-                    <td style="padding:16px 18px;">
-                      <div style="font-size:11px;letter-spacing:0.08em;color:rgba(255,255,255,0.4);text-transform:uppercase;font-weight:500;margin-bottom:4px;">Email</div>
-                      <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;color:#ffffff;word-break:break-all;">{safe_email}</div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td style="padding:0 18px 16px 18px;">
-                      <div style="font-size:11px;letter-spacing:0.08em;color:rgba(255,255,255,0.4);text-transform:uppercase;font-weight:500;margin-bottom:4px;">Temporary password</div>
-                      <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;color:#c4b5fd;word-break:break-all;">{safe_pw}</div>
-                    </td>
-                  </tr>
-                </table>
+              <td align="center" style="padding:24px 32px 4px 32px;">
+                <a href="{safe_url}" style="display:inline-block;background:#7c3aed;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;padding:11px 22px;border-radius:9px;">
+                  Reset Password
+                </a>
               </td>
             </tr>
             <tr>
-              <td align="center" style="padding:20px 32px 4px 32px;">
-                <a href="{safe_url}" style="display:inline-block;background:#7c3aed;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;padding:11px 22px;border-radius:9px;">
-                  Sign in to {safe_app} &rarr;
-                </a>
+              <td align="center" style="padding:8px 32px 0 32px;">
+                <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.35);">
+                  Or open this link: <a href="{safe_url}" style="color:#a78bfa;text-decoration:none;">{safe_url}</a>
+                </p>
               </td>
             </tr>
             <tr>
               <td style="padding:24px 32px 28px 32px;">
                 <p style="margin:0;font-size:12px;color:rgba(255,255,255,0.4);line-height:1.6;border-top:1px solid rgba(255,255,255,0.06);padding-top:16px;">
-                  If you didn't expect this, contact your administrator immediately.
+                  If you didn't expect this, you can safely ignore this email — your password will not change.
                 </p>
               </td>
             </tr>

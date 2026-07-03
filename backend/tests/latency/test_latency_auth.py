@@ -27,14 +27,15 @@ HTTP_ITERS = int(os.environ.get("BENCH_AUTH_ITERATIONS", "10"))
 
 def test_latency_jwt_create():
     sub = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
     for _ in range(JWT_ITERS):
         with measure("jwt", "create_token"):
-            create_token(sub)
+            create_token(sub, org_id)
 
 
 def test_latency_jwt_decode():
     sub = str(uuid.uuid4())
-    token = create_token(sub)
+    token = create_token(sub, str(uuid.uuid4()))
     for _ in range(JWT_ITERS):
         with measure("jwt", "decode_token"):
             assert decode_token(token) is not None

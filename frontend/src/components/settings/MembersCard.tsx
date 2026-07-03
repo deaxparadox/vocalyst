@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,14 +13,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 import { InviteMemberDialog } from "@/components/members/InviteMemberDialog";
 import { MembersTable } from "@/components/members/MembersTable";
@@ -44,8 +36,6 @@ export default function MembersCard() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
-  const [tempPassword, setTempPassword] = useState<string | null>(null);
-  const [resetTarget, setResetTarget] = useState<Member | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -79,12 +69,11 @@ export default function MembersCard() {
   async function handleResetPassword(m: Member) {
     try {
       const res = await resetMemberPassword(m.membership_id);
-      setTempPassword(res.temp_password);
-      setResetTarget(m);
       if (res.email_sent) {
-        toast.success(`New password emailed to ${m.email}`);
+        toast.success(`Password reset link emailed to ${m.email}`);
+      } else {
+        toast.success(res.message);
       }
-      load();
     } catch (err: any) {
       toast.error(err?.response?.data?.detail ?? "Failed to reset password");
     }
@@ -180,61 +169,6 @@ export default function MembersCard() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-
-      <Dialog
-        open={!!tempPassword}
-        onOpenChange={(v) => {
-          if (!v) {
-            setTempPassword(null);
-            setResetTarget(null);
-          }
-        }}
-      >
-        <DialogContent className="bg-[#0f0f12] border-white/[0.08] sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="text-[15px] font-medium">
-              Password reset
-            </DialogTitle>
-            <DialogDescription className="text-[12px] text-white/40">
-              {resetTarget
-                ? `We've emailed the new password to ${resetTarget.email}.`
-                : "Share this temporary password with the member."}{" "}
-              It won't be shown again.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="my-3 rounded-[8px] border border-white/[0.08] bg-white/[0.03] p-3 flex items-center justify-between gap-3">
-            <code className="text-[13px] text-violet-300 font-mono break-all">
-              {tempPassword}
-            </code>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-7 w-7 text-white/50 hover:text-white shrink-0"
-              onClick={() => {
-                if (tempPassword) {
-                  navigator.clipboard.writeText(tempPassword);
-                  toast.success("Copied");
-                }
-              }}
-            >
-              <Copy size={13} />
-            </Button>
-          </div>
-
-          <DialogFooter>
-            <Button
-              onClick={() => {
-                setTempPassword(null);
-                setResetTarget(null);
-              }}
-              className="bg-violet-600 hover:bg-violet-500"
-            >
-              Done
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

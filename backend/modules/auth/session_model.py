@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import Optional
 from sqlalchemy import ForeignKey
 from sqlalchemy import String
 from sqlalchemy import DateTime
@@ -22,6 +23,19 @@ class Session(BaseModel):
         ForeignKey(
             "users.id"
         )
+    )
+
+    # The organization this specific login session is pinned to (see
+    # docs/INCIDENT_REPORT_2026-07-02.md). Nullable only because rows
+    # created before this column existed don't retroactively know their
+    # org — those are force-revoked at rollout rather than backfilled.
+    organization_id: Mapped[
+        Optional[uuid.UUID]
+    ] = mapped_column(
+        ForeignKey(
+            "organizations.id"
+        ),
+        nullable=True,
     )
 
     refresh_token: Mapped[

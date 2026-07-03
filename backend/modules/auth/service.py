@@ -2,16 +2,18 @@ import secrets
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from modules.auth.model import User
 from modules.auth.membership_model import Membership
+from modules.auth.organization_model import Organization
 from modules.auth.session_model import Session as UserSession
 from modules.auth.audit_model import AuditLog
 
 from modules.auth.repository import AuthRepository
+from modules.auth.tenant import get_active_membership, resolve_login_organization_id
 
 from common.security.roles import Role
 from common.security.status import MembershipStatus
@@ -31,6 +33,20 @@ from modules.organization_email.service import OrganizationEmailService
 
 
 class AuthService:
+
+    @staticmethod
+    def build_password_reset_url(token: str) -> str:
+        """Build the frontend reset-password link for a given token.
+
+        Shared by the self-service "forgot password" flow and the
+        admin-triggered "reset a member's password" flow so both land on
+        the same page and neither duplicates the URL-shaping logic.
+        """
+        base = settings.APP_LOGIN_URL
+        if base.endswith("/login"):
+            base = base[: -len("/login")]
+        base = base.rstrip("/")
+        return f"{base}/reset-password?token={token}"
 
     @staticmethod
     def log_event(
@@ -133,13 +149,18 @@ class AuthService:
         if not valid:
             raise HTTPException(401, "invalid credentials")
 
-        access = create_token(str(user.id))
+        # Decide which org this session is pinned to ONCE, here — never
+        # re-derived per request. See docs/INCIDENT_REPORT_2026-07-02.md.
+        organization_id = resolve_login_organization_id(db, user)
+
+        access = create_token(str(user.id), organization_id)
         refresh = create_refresh_token(str(user.id))
 
         AuthRepository.create_session(
             db,
             UserSession(
                 user_id=user.id,
+                organization_id=organization_id,
                 refresh_token=refresh,
                 expires_at=(
                     datetime.utcnow() + timedelta(days=30)
@@ -148,7 +169,15 @@ class AuthService:
         )
 
         AuthService.log_event(db, user.id, "LOGIN", user.email)
-        AuthRepository.activate_pending_memberships(db, user.id)
+
+        # Only auto-activate dormant PENDING memberships on a user's
+        # genuine first-ever authentication (a brand-new invite finishing
+        # signup). On every later login, leave other orgs' PENDING
+        # memberships alone — silently reawakening them here is what
+        # caused the 2026-07-02 incident (see docs/INCIDENT_REPORT_2026-07-02.md).
+        if user.last_login_at is None:
+            AuthRepository.activate_pending_memberships(db, user.id)
+        user.last_login_at = datetime.utcnow()
 
         db.commit()
 
@@ -175,7 +204,16 @@ class AuthService:
         if not payload:
             raise HTTPException(401, "session expired")
 
-        access = create_token(payload["sub"])
+        if not session.organization_id:
+            # Session predates org-pinning — force re-login rather than
+            # mint a token with no org claim (see the Stage 4 rollout
+            # step in docs/INCIDENT_REPORT_2026-07-02.md, which revokes
+            # these instead of backfilling them).
+            raise HTTPException(401, "session expired")
+
+        # Source the org from the SESSION row, not the refresh token
+        # itself — the refresh JWT only ever carries `sub` + `type`.
+        access = create_token(payload["sub"], str(session.organization_id))
 
         AuthService.log_event(
             db,
@@ -190,6 +228,86 @@ class AuthService:
             "access_token": access,
             "token_type": "bearer",
         }
+
+    @staticmethod
+    def select_organization(db: Session, user_id: str, data) -> dict:
+        """Switch the caller's pinned org for a NEW session, without
+        re-entering their password.
+
+        This is the only supported way to move between orgs — a
+        deliberate, explicit, audited action, replacing the invisible
+        per-request re-derivation that caused the 2026-07-02 incident.
+        Requires the caller's current refresh token so we know exactly
+        which session to rotate.
+        """
+        session = AuthRepository.get_session(db, data.refresh_token)
+        if session is None or str(session.user_id) != user_id:
+            raise HTTPException(401, "invalid session")
+        if session.revoked:
+            raise HTTPException(401, "session revoked")
+
+        membership = get_active_membership(db, user_id, data.organization_id)
+        if membership is None or membership.status != MembershipStatus.ACTIVE:
+            raise HTTPException(
+                403, "You are not an active member of that organization"
+            )
+
+        session.revoked = True
+
+        access = create_token(user_id, data.organization_id)
+        refresh = create_refresh_token(user_id)
+
+        AuthRepository.create_session(
+            db,
+            UserSession(
+                user_id=user_id,
+                organization_id=data.organization_id,
+                refresh_token=refresh,
+                expires_at=(datetime.utcnow() + timedelta(days=30)),
+            ),
+        )
+
+        user = AuthRepository.get_user_by_id(db, user_id)
+        user.last_organization_id = data.organization_id
+
+        AuthService.log_event(db, user_id, "ORG_SWITCHED", data.organization_id)
+        db.commit()
+
+        return {
+            "access_token": access,
+            "refresh_token": refresh,
+            "token_type": "bearer",
+        }
+
+    @staticmethod
+    def list_organizations(db: Session, user_id: str) -> list[dict]:
+        """List every org the caller has an ACTIVE membership in.
+
+        Powers the frontend org switcher — a user only sees a switcher
+        at all when this returns more than one org.
+        """
+        stmt = (
+            select(Membership, Organization)
+            .join(Organization, Organization.id == Membership.organization_id)
+            .where(
+                Membership.user_id == user_id,
+                Membership.status == MembershipStatus.ACTIVE,
+            )
+            .order_by(Organization.name.asc())
+        )
+        rows = db.execute(stmt).all()
+        return [
+            {
+                "id": str(org.id),
+                "name": org.name,
+                "role": (
+                    membership.role.value
+                    if hasattr(membership.role, "value")
+                    else str(membership.role)
+                ),
+            }
+            for membership, org in rows
+        ]
 
     @staticmethod
     def logout(
@@ -232,11 +350,7 @@ class AuthService:
         user.reset_token_expires_at = datetime.utcnow() + timedelta(hours=1)
         db.commit()
 
-        _base = settings.APP_LOGIN_URL
-        if _base.endswith("/login"):
-            _base = _base[: -len("/login")]
-        _base = _base.rstrip("/")
-        reset_url = f"{_base}/reset-password?token={token}"
+        reset_url = AuthService.build_password_reset_url(token)
 
         html_body = f"""
         <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#07070a;color:#e5e5e5;border-radius:12px">
@@ -298,7 +412,13 @@ class AuthService:
         )
 
         AuthService.log_event(db, user.id, "RESET_PASSWORD", user.email)
-        AuthRepository.activate_pending_memberships(db, user.id)
+
+        # Same first-authentication gate as login() — see the comment
+        # there and docs/INCIDENT_REPORT_2026-07-02.md.
+        if user.last_login_at is None:
+            AuthRepository.activate_pending_memberships(db, user.id)
+        user.last_login_at = datetime.utcnow()
+
         db.commit()
 
         return {"message": "Password reset successfully. You can now log in."}
