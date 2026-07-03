@@ -12,6 +12,8 @@ tenant selection).
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 
@@ -135,3 +137,118 @@ def test_dual_org_membership_still_resolves_ambiguously_today(
         "fails, Stage 2 may already be shipped; update this test per the "
         "docstring instructions above"
     )
+
+
+# ---------------------------------------------------------------------------
+# Stage 2: explicit, persisted tenant selection.
+# ---------------------------------------------------------------------------
+
+
+def test_select_organization_switches_pinned_org_and_persists_for_next_login(
+    client, unique_user
+):
+    """The only supported way to move between orgs is an explicit,
+    audited switch — and once made, that choice persists as the default
+    for the user's NEXT login too (via users.last_organization_id),
+    rather than being re-derived by the ranking heuristic every time.
+    """
+    org_a_id = unique_user["organization_id"]
+
+    suffix = uuid.uuid4().hex[:10]
+    org_b_email = f"pytest-orgb+{suffix}@example.com"
+    org_b_password = "Test123!Strong"
+    client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Org B Owner",
+            "email": org_b_email,
+            "password": org_b_password,
+            "organization": f"Pytest Org B {suffix}",
+        },
+    )
+    org_b_tokens = client.post(
+        "/api/v1/auth/login",
+        json={"email": org_b_email, "password": org_b_password},
+    ).json()
+    org_b_headers = {"Authorization": f"Bearer {org_b_tokens['access_token']}"}
+
+    invited = client.post(
+        "/api/v1/members",
+        json={
+            "full_name": "Victim",
+            "email": unique_user["email"],
+            "role": "member",
+        },
+        headers=org_b_headers,
+    )
+    assert invited.status_code == 201, invited.text
+    org_b_id = client.get(
+        "/api/v1/auth/me", headers=org_b_headers
+    ).json()["organization"]["id"]
+
+    # Starts pinned to org A (from the unique_user fixture's own login).
+    victim_headers = {"Authorization": f"Bearer {unique_user['access_token']}"}
+    me = client.get("/api/v1/auth/me", headers=victim_headers)
+    assert me.json()["organization"]["id"] == org_a_id
+
+    switched = client.post(
+        "/api/v1/auth/select-organization",
+        json={
+            "organization_id": org_b_id,
+            "refresh_token": unique_user["refresh_token"],
+        },
+        headers=victim_headers,
+    )
+    assert switched.status_code == 200, switched.text
+    new_tokens = switched.json()
+
+    me_after_switch = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {new_tokens['access_token']}"},
+    )
+    assert me_after_switch.json()["organization"]["id"] == org_b_id
+
+    # A brand-new login (fresh session, no explicit selection this time)
+    # now defaults to org B too — the last EXPLICIT choice — not
+    # whatever the ranking heuristic would otherwise pick.
+    relogin = client.post(
+        "/api/v1/auth/login",
+        json={"email": unique_user["email"], "password": unique_user["password"]},
+    )
+    assert relogin.status_code == 200, relogin.text
+    relogin_me = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {relogin.json()['access_token']}"},
+    )
+    assert relogin_me.json()["organization"]["id"] == org_b_id
+
+
+def test_select_organization_rejects_non_member_org(
+    client, unique_user, second_user
+):
+    other_org_id = client.get(
+        "/api/v1/auth/me", headers=second_user["headers"]
+    ).json()["organization"]["id"]
+
+    resp = client.post(
+        "/api/v1/auth/select-organization",
+        json={
+            "organization_id": other_org_id,
+            "refresh_token": unique_user["refresh_token"],
+        },
+        headers={"Authorization": f"Bearer {unique_user['access_token']}"},
+    )
+    assert resp.status_code == 403
+
+
+def test_refresh_token_rejected_as_bearer_access_token(client, unique_user):
+    """Access and refresh tokens are signed with the same secret/algorithm,
+    so without an explicit type check a leaked refresh token could be
+    replayed as a bearer credential. Confirms common.security.dependencies
+    .get_current_user rejects it.
+    """
+    resp = client.get(
+        "/api/v1/auth/me",
+        headers={"Authorization": f"Bearer {unique_user['refresh_token']}"},
+    )
+    assert resp.status_code == 401

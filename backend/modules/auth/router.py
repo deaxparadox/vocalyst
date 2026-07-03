@@ -25,7 +25,7 @@ from modules.auth.schema import (
     SelectOrganizationInput,
 )
 from modules.auth.service import AuthService
-from modules.auth.tenant import get_current_tenant, resolve_membership
+from modules.auth.tenant import get_active_membership, get_current_tenant
 
 router = APIRouter(
     prefix="/auth",
@@ -58,10 +58,17 @@ async def me(
     if not user:
         raise HTTPException(404, "User not found")
 
-    # Shares the exact same membership-ranking logic as get_current_tenant
-    # (modules/auth/tenant.py) — previously this endpoint re-implemented
-    # the ranking independently, risking the two drifting out of sync.
-    membership = resolve_membership(db, user.id)
+    # Reads the org pinned into THIS token's claim (decided once, at
+    # login/switch time via AuthService.login / select_organization) —
+    # the same source of truth get_current_tenant uses — instead of
+    # re-deriving via the ranking heuristic. /me must never disagree with
+    # every other tenant-scoped endpoint about which org is "current".
+    organization_id = payload.get("organization_id")
+    membership = (
+        get_active_membership(db, user.id, organization_id)
+        if organization_id
+        else None
+    )
     org = db.get(Organization, membership.organization_id) if membership else None
 
     return {

@@ -49,12 +49,19 @@ def test_access_and_refresh_tokens_are_distinct():
 
 
 def test_tampered_token_fails_to_decode():
-    token = create_token("user-1", str(uuid.uuid4()))
-    # Flip the last character of the signature segment.
+    token = create_token("user-1", "org-1")
+    # Flip a character in the MIDDLE of the signature segment rather than
+    # the last one: base64url has no padding, so when the encoded byte
+    # count isn't a multiple of 3, the final character's low bits are
+    # unused filler -- flipping certain values there can decode to the
+    # identical byte and make this test flaky depending on payload length
+    # (confirmed: this happened once every few runs with a random-length
+    # organization_id claim). A middle character has no such filler bits.
     head, payload, sig = token.split(".")
-    bad = ".".join(
-        [head, payload, sig[:-1] + ("A" if sig[-1] != "A" else "B")]
-    )
+    mid = len(sig) // 2
+    flipped_char = "A" if sig[mid] != "A" else "B"
+    bad_sig = sig[:mid] + flipped_char + sig[mid + 1 :]
+    bad = ".".join([head, payload, bad_sig])
     assert decode_token(bad) is None
 
 
