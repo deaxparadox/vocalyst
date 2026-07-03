@@ -65,6 +65,7 @@ import { logout } from "@/services/auth";
 import { useAuth } from "@/store/auth";
 import { useMe } from "@/store/me";
 import { useUI } from "@/store/ui";
+import OrgSwitcher from "@/components/layout/OrgSwitcher";
 
 const routeLabels: Record<string, string> = {
   "/dashboard":    "Dashboard",
@@ -134,9 +135,7 @@ export default function Header() {
         >
           <Menu size={15} />
         </button>
-        <span className="text-white/25 hidden sm:inline truncate max-w-[140px] md:max-w-none">
-          {user?.organization?.name ?? "Tellaigent"}
-        </span>
+        <OrgSwitcher />
         <svg
           width="12"
           height="12"

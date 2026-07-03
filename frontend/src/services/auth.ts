@@ -118,3 +118,31 @@ export async function resetPassword(token: string, new_password: string): Promis
   const res = await api.post<{ message: string }>("/auth/reset-password", { token, new_password });
   return res.data;
 }
+
+export type OrganizationSummary = {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "agent" | "member";
+};
+
+/** Every org the current user belongs to — powers the org switcher. */
+export async function listOrganizations(): Promise<OrganizationSummary[]> {
+  const res = await api.get<OrganizationSummary[]>("/auth/organizations");
+  return res.data;
+}
+
+/**
+ * Switch which organization the current session is pinned to. The only
+ * supported way to move between orgs — mints a fresh token pair, so the
+ * caller should persist the result via useAuth's setAuth and reload /me.
+ */
+export async function selectOrganization(
+  organization_id: string,
+  refresh_token: string
+): Promise<AuthTokens> {
+  const res = await api.post<AuthTokens>("/auth/select-organization", {
+    organization_id,
+    refresh_token,
+  });
+  return res.data;
+}
