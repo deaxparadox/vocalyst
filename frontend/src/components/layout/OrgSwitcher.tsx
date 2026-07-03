@@ -51,7 +51,6 @@ export default function OrgSwitcher() {
   const currentOrgName = useMe((s) => s.data?.organization?.name);
   const refreshToken = useAuth((s) => s.refreshToken);
   const setAuth = useAuth((s) => s.setAuth);
-  const loadMe = useMe((s) => s.load);
 
   const [orgs, setOrgs] = useState<OrganizationSummary[] | null>(null);
   const [switching, setSwitching] = useState(false);
@@ -80,11 +79,15 @@ export default function OrgSwitcher() {
     try {
       const tokens = await selectOrganization(organizationId, refreshToken);
       setAuth(tokens.access_token, tokens.refresh_token);
-      await loadMe();
+      // Full reload, not just updating auth/me in place: almost every page
+      // in this app fetches its org-scoped data once on mount (e.g.
+      // MembersCard's `load` has an empty dependency array) and never
+      // refetches on its own. Without this, a page left open across a
+      // switch keeps showing the PREVIOUS org's data indefinitely.
+      window.location.reload();
     } catch {
       // Switch failed server-side (e.g. no longer an active member there)
       // — the old session is untouched, so there's nothing to roll back.
-    } finally {
       setSwitching(false);
     }
   }
