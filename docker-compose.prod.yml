@@ -219,6 +219,7 @@ services:
       dockerfile: Dockerfile.prod
       args:
         VITE_API_URL: ${VITE_API_URL:-/api/v1}
+        VITE_API_ORIGIN: ${VITE_API_ORIGIN:-}
     restart: unless-stopped
     networks:
       - internal

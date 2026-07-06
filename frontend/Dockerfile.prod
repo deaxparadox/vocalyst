@@ -14,9 +14,15 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --prefer-offline
 
-# Build arg — consumed by Vite at build time
+# Build args — consumed by Vite at build time. Setting these as real
+# process env vars (before `COPY . .`) makes them take precedence over
+# whatever is baked into the committed frontend/.env (e.g. the dev-only
+# VITE_API_ORIGIN=http://localhost:8000), which would otherwise get baked
+# into the production bundle and break OAuth redirects on deployed servers.
 ARG VITE_API_URL=/api/v1
+ARG VITE_API_ORIGIN=""
 ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_API_ORIGIN=${VITE_API_ORIGIN}
 
 COPY . .
 RUN npx vite build
