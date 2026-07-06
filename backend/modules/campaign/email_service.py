@@ -7,10 +7,11 @@ outbound emails.  It owns:
   data with safe fallbacks for any missing fields.
 * **Template validation** — detect unknown or empty placeholders before a
   workflow is activated.
-* **Sending** — delegates to :class:`~modules.organization_email.service.OrganizationEmailService`
-  which sends via AWS SES SMTP using the org's verified ``sender_name`` /
-  ``sender_email``. When the org sender is not configured or verified the send
-  is skipped and the result is marked ``sent=False`` rather than raising so the
+* **Sending** — delegates to :class:`~modules.email_routing.service.EmailRoutingService`,
+  which sends via AWS SES or the org's connected mailbox depending on the
+  org's configured email sending mode. When the mode has no usable channel
+  (unconfigured, unverified SES, or no connected mailbox) the send is
+  skipped and the result is marked ``sent=False`` rather than raising so the
   graph can still advance.
 * **Activity logging** — writes a :class:`~modules.leads.model.LeadActivity`
   row (``email_sent`` or ``email_failed``) for every attempt so the lead
@@ -156,10 +157,16 @@ class EmailService:
         graph executor can record them in ``node_outputs`` and decide
         whether to continue.
 
-        ``email_account_id`` is accepted for API compatibility but is no longer
-        used for sender resolution (org SES sender identity is used instead).
+        Sending is delegated to :class:`~modules.email_routing.service.EmailRoutingService`,
+        which resolves the org's configured sending mode (AWS SES or the
+        org's connected mailbox) — there is no cross-mode fallback.
+        ``email_account_id`` (the campaign's persisted sender field) is kept
+        for backward compatibility and is only used to log a mismatch when
+        it disagrees with the org's actual active mailbox; it is not the
+        deciding input in Mailbox mode, since at most one mailbox can ever
+        be active for an org.
         """
-        from modules.organization_email.service import OrganizationEmailService
+        from modules.email_routing.service import EmailRoutingService
 
         subject = EmailService.render_template(subject_template, lead)
         body = EmailService.render_template(body_template, lead)
@@ -177,16 +184,15 @@ class EmailService:
                     "Organization context is required to send campaign email"
                 )
 
-            sender = OrganizationEmailService.resolve_sender(db, org_id)
-            from_email = sender.sender_email
-            from_name = sender.sender_name
-            sent_result = OrganizationEmailService.send_customer_email(
-                db,
-                org_id,
-                to=to,
-                subject=subject,
-                text_body=body,
+            EmailService._warn_if_sender_mismatch(
+                db, org_id=org_id, campaign_email_account_id=email_account_id
             )
+
+            sent_result = EmailRoutingService.send(
+                db, org_id, to=to, subject=subject, text_body=body
+            )
+            from_email, from_name = EmailService._describe_sender(db, org_id=org_id)
+
             sent = True
             sent_at = datetime.now(timezone.utc).isoformat()
             message_id = sent_result.message_id
@@ -227,6 +233,61 @@ class EmailService:
             "from_name": from_name,
             "error": error,
         }
+
+    # ------------------------------------------------------------------ #
+    # Sender resolution helpers (display + backward-compat diagnostics)
+    # ------------------------------------------------------------------ #
+
+    @staticmethod
+    def _warn_if_sender_mismatch(
+        db: "Session",
+        *,
+        org_id: uuid.UUID,
+        campaign_email_account_id: uuid.UUID | None,
+    ) -> None:
+        """Log (never raise) when a campaign's stored sender field disagrees
+        with the org's actual active mailbox. Informational only — routing
+        always follows the org's current mode/mailbox, not this field."""
+        if campaign_email_account_id is None:
+            return
+        from modules.email_routing.service import EmailRoutingService
+
+        if EmailRoutingService.get_mode(db, org_id) != EmailRoutingService.MODE_MAILBOX:
+            return
+        from modules.email_accounts.service import EmailAccountService
+
+        active = EmailAccountService.get_active_account(db, org_id)
+        if active is None or active.id != campaign_email_account_id:
+            log.info(
+                "campaign.email.sender_field_stale",
+                org_id=str(org_id),
+                campaign_email_account_id=str(campaign_email_account_id),
+                active_account_id=str(active.id) if active else None,
+            )
+
+    @staticmethod
+    def _describe_sender(
+        db: "Session", *, org_id: uuid.UUID
+    ) -> tuple[str | None, str | None]:
+        """Return (from_email, from_name) for logging, after a successful send."""
+        from modules.email_routing.service import EmailRoutingService
+
+        mode = EmailRoutingService.get_mode(db, org_id)
+        if mode == EmailRoutingService.MODE_SES:
+            from modules.organization_email.service import OrganizationEmailService
+
+            try:
+                sender = OrganizationEmailService.resolve_sender(db, org_id)
+                return sender.sender_email, sender.sender_name
+            except ValueError:
+                return None, None
+        if mode == EmailRoutingService.MODE_MAILBOX:
+            from modules.email_accounts.service import EmailAccountService
+
+            account = EmailAccountService.get_active_account(db, org_id)
+            if account is not None:
+                return account.email, (account.display_name or account.email)
+        return None, None
 
     # ------------------------------------------------------------------ #
     # Activity logging

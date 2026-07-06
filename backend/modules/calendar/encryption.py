@@ -29,7 +29,14 @@ def _fernet() -> Fernet:
             "TOKEN_ENCRYPTION_KEY is not set — cannot store/retrieve calendar tokens",
             status_code=500,
         )
-    return Fernet(key.encode() if isinstance(key, str) else key)
+    try:
+        return Fernet(key.encode() if isinstance(key, str) else key)
+    except (ValueError, TypeError) as exc:
+        raise CalendarError(
+            "TOKEN_ENCRYPTION_KEY is not a valid Fernet key — it must be 32 "
+            "url-safe base64-encoded bytes (the output of Fernet.generate_key())",
+            status_code=500,
+        ) from exc
 
 
 def encrypt_token(plain: str) -> str:

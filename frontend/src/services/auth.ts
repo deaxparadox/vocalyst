@@ -90,6 +90,8 @@ export type CurrentUser = {
   role: "owner" | "admin" | "agent" | "member" | null;
   membership_id: string | null;
   organization: { id: string; name: string } | null;
+  /** Backend-driven visibility switch for AWS SES UI — see config.settings.SES_ENABLED. */
+  ses_enabled: boolean;
 };
 
 export async function me(): Promise<CurrentUser> {

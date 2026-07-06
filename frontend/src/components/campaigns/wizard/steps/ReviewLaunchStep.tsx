@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import type { WizardDraft } from "../types";
 import { listEmailAccounts, type EmailAccount } from "@/services/emailAccounts";
+import { getSendingMode, type EmailSendingMode } from "@/services/emailRouting";
+import { isSesEnabled, useMe } from "@/store/me";
 
 // ---------------------------------------------------------------------------
 // Sub-components
@@ -86,18 +88,29 @@ interface Props {
 }
 
 export default function ReviewLaunchStep({ draft }: Props) {
+  const me = useMe((s) => s.data);
+  const sesEnabled = isSesEnabled(me);
   const [accounts, setAccounts] = useState<EmailAccount[]>([]);
+  const [mode, setMode] = useState<EmailSendingMode>(null);
 
   useEffect(() => {
     listEmailAccounts()
       .then(setAccounts)
       .catch(() => setAccounts([]));
+    getSendingMode()
+      .then(setMode)
+      .catch(() => setMode(null));
   }, []);
 
-  const senderLabel = draft.email_account_id
-    ? accounts.find((a) => a.id === draft.email_account_id)?.email ??
-      draft.email_account_id
-    : "Default (platform SMTP)";
+  const activeMailbox = accounts.find((a) => a.is_active);
+  const senderLabel =
+    mode === "ses"
+      ? sesEnabled
+        ? "AWS SES — organization default"
+        : "Organization default sender"
+      : mode === "mailbox"
+        ? activeMailbox?.email ?? "No mailbox connected"
+        : "Not configured";
 
   const scheduleStr = draft.start_immediately
     ? "Immediately on launch"

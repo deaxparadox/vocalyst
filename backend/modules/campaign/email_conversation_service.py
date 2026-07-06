@@ -554,10 +554,17 @@ def _smtp_send_reply(
     in_reply_to: str,
     references: str,
 ) -> dict:
-    """Send an AI-generated reply via the org's verified SES sender."""
-    from modules.organization_email.service import OrganizationEmailService
+    """Send an AI-generated reply via the org's configured sending channel.
 
-    result = OrganizationEmailService.send_customer_email(
+    Routed through ``EmailRoutingService`` so the reply goes out via
+    whichever channel (SES or connected mailbox) the org has configured —
+    previously this was hardcoded to SES regardless of mode, which would
+    fail outright for every org running in Mailbox mode with no SES sender
+    configured.
+    """
+    from modules.email_routing.service import EmailRoutingService
+
+    result = EmailRoutingService.send(
         db,
         org_id,
         to=to,

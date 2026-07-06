@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/store/auth";
-import { canManageMembers, useMe } from "@/store/me";
+import { canManageMembers, isSesEnabled, useMe } from "@/store/me";
 import {
   getEmailSettings,
   saveEmailSettings,
@@ -15,6 +15,7 @@ import {
   sendTestEmail,
   type VerificationStatus,
 } from "@/services/organizationEmail";
+import { getSendingMode, type EmailSendingMode } from "@/services/emailRouting";
 
 function StatusBadge({ status }: { status: VerificationStatus }) {
   const map: Record<
@@ -71,6 +72,15 @@ export default function EmailSettingsCard() {
   const [checking, setChecking] = useState(false);
   const [testRecipient, setTestRecipient] = useState("");
   const [sendingTest, setSendingTest] = useState(false);
+  const [sendingMode, setSendingModeState] = useState<EmailSendingMode>(null);
+
+  useEffect(() => {
+    getSendingMode()
+      .then(setSendingModeState)
+      .catch(() => setSendingModeState(null));
+  }, []);
+
+  const sesModeActive = sendingMode === "ses";
 
   useEffect(() => {
     if (meLoading) return;
@@ -179,6 +189,11 @@ export default function EmailSettingsCard() {
 
   if (meLoading) return null;
 
+  // Deployment-level kill switch (SES_ENABLED=false) — hide entirely
+  // rather than just disabling, per the flag's intent of fully removing
+  // SES from the UI on deployments that don't offer it.
+  if (!isSesEnabled(me)) return null;
+
   if (!canManage) {
     return (
       <p className="text-[13px] text-white/40">
@@ -200,6 +215,13 @@ export default function EmailSettingsCard() {
         </p>
       </div>
 
+      {!sesModeActive && (
+        <p className="text-[12px] text-amber-400/80">
+          Disabled while AWS SES isn't the organization's email sending mode
+          — set it above first.
+        </p>
+      )}
+
       <div className="space-y-1.5">
         <Label htmlFor="sender-name" className="text-[12px] text-white/60">
           Sender Name
@@ -209,6 +231,7 @@ export default function EmailSettingsCard() {
           value={senderName}
           onChange={(e) => setSenderName(e.target.value)}
           placeholder="Nolimit Gaming"
+          disabled={!sesModeActive}
           className="bg-white/[0.03] border-white/[0.08]"
         />
       </div>
@@ -223,6 +246,7 @@ export default function EmailSettingsCard() {
           value={senderEmail}
           onChange={(e) => setSenderEmail(e.target.value)}
           placeholder="info@nolimitgaming.bet"
+          disabled={!sesModeActive}
           className="bg-white/[0.03] border-white/[0.08]"
         />
         <p className="text-[11px] text-white/35">
@@ -240,14 +264,16 @@ export default function EmailSettingsCard() {
       <div className="flex flex-wrap gap-2">
         <Button
           onClick={save}
-          disabled={saving || loading}
+          disabled={saving || loading || !sesModeActive}
           className="bg-violet-600 hover:bg-violet-500 shrink-0"
         >
           {saving ? <Loader2 size={14} className="animate-spin" /> : "Save"}
         </Button>
         <Button
           onClick={verify}
-          disabled={verifying || !senderEmail.trim() || status === "verified"}
+          disabled={
+            verifying || !senderEmail.trim() || status === "verified" || !sesModeActive
+          }
           variant="outline"
           className="border-white/[0.08] shrink-0"
         >
@@ -260,7 +286,7 @@ export default function EmailSettingsCard() {
         {(status === "pending" || status === "failed") && (
           <Button
             onClick={refreshStatus}
-            disabled={checking}
+            disabled={checking || !sesModeActive}
             variant="ghost"
             className="text-white/60 hover:text-white shrink-0"
           >
@@ -273,7 +299,7 @@ export default function EmailSettingsCard() {
         )}
       </div>
 
-      {status === "verified" && (
+      {status === "verified" && sesModeActive && (
         <div className="space-y-3 pt-2 border-t border-white/[0.05]">
           <div>
             <h3 className="text-[13px] font-medium text-white">Send test email</h3>

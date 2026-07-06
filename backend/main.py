@@ -1,3 +1,4 @@
+import asyncio
 import os
 from contextlib import asynccontextmanager
 
@@ -32,7 +33,9 @@ from modules.calendar.router import api_router as calendar_api_router
 from modules.calendar.router import auth_router as calendar_auth_router
 from modules.email_accounts.router import api_router as email_accounts_api_router
 from modules.email_accounts.router import auth_router as email_auth_router
+from modules.email_accounts.microsoft_router import auth_router as microsoft_email_auth_router
 from modules.organization_email.router import router as organization_email_router
+from modules.email_routing.router import router as email_routing_router
 from modules.knowledge.router import router as knowledge_router
 
 
@@ -72,8 +75,26 @@ async def lifespan(app: FastAPI):
 
         db = SessionLocal()
         try:
-            sched = scheduler_status(db)
-            if not sched["scheduler_online"]:
+            # scheduler_status() makes blocking Celery/Redis broker calls
+            # (celery_app.control.inspect(...)) whose internal timeouts are
+            # not reliably enforced over a slow/remote broker connection —
+            # observed taking 5-6x longer than their stated budget. Since
+            # this runs synchronously inside the async lifespan, an
+            # unbounded call here freezes the entire event loop (every
+            # route, not just campaign ones) until it returns. This is
+            # purely a startup health-check convenience, so bound it hard
+            # and degrade to "unknown" rather than stall app startup.
+            try:
+                sched = await asyncio.wait_for(
+                    asyncio.to_thread(scheduler_status, db), timeout=5.0
+                )
+            except asyncio.TimeoutError:
+                log.warning(
+                    "app.startup.scheduler_check_timed_out",
+                    message="Scheduler diagnostics did not respond within 5s; skipping.",
+                )
+                sched = None
+            if sched is not None and not sched["scheduler_online"]:
                 log.warning(
                     "app.startup.scheduler_offline",
                     worker_running=sched["worker_running"],
@@ -157,6 +178,7 @@ for r in (
     calendar_api_router,
     email_accounts_api_router,
     organization_email_router,
+    email_routing_router,
     knowledge_router,
 ):
     app.include_router(r, prefix=settings.API_PREFIX)
@@ -165,6 +187,7 @@ for r in (
 # to match: https://api.tellaigent.ai/auth/google/callback
 app.include_router(calendar_auth_router, prefix="/auth/google")
 app.include_router(email_auth_router, prefix="/auth/google/email")
+app.include_router(microsoft_email_auth_router, prefix="/auth/microsoft/email")
 
 # ---------------------------------------------------------------------------
 # Prometheus metrics — instrumentation via prometheus-fastapi-instrumentator.

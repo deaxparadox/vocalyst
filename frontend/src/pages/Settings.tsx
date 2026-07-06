@@ -12,6 +12,7 @@ import ProfileCard from "@/components/settings/ProfileCard";
 import AppearanceCard from "@/components/settings/AppearanceCard";
 import SecurityCard from "@/components/settings/SecurityCard";
 import CalendarIntegrationCard from "@/components/settings/CalendarIntegrationCard";
+import EmailSendingModeCard from "@/components/settings/EmailSendingModeCard";
 import ConnectedAccountsCard from "@/components/settings/ConnectedAccountsCard";
 import EmailSettingsCard from "@/components/settings/EmailSettingsCard";
 import KnowledgeCard from "@/components/settings/KnowledgeCard";
@@ -31,6 +32,7 @@ const TAB_CONTENT: Record<SettingsTabId, ReactNode> = {
   integrations: (
     <div className="space-y-8">
       <CalendarIntegrationCard />
+      <EmailSendingModeCard />
       <ConnectedAccountsCard />
       <EmailSettingsCard />
     </div>

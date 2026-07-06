@@ -13,47 +13,69 @@ import {
   deleteEmailAccount,
   listEmailAccounts,
   startGmailConnect,
+  startMicrosoftConnect,
   testEmailAccount,
   type EmailAccount,
+  type EmailProvider,
 } from "@/services/emailAccounts";
+import { getSendingMode, type EmailSendingMode } from "@/services/emailRouting";
 import { toast } from "sonner";
+
+const PROVIDER_LABELS: Record<EmailProvider, string> = {
+  gmail: "Gmail",
+  microsoft: "Microsoft 365",
+};
 
 export default function ConnectedAccountsCard() {
   const me = useMe((s) => s.data);
   const [accounts, setAccounts] = useState<EmailAccount[] | undefined>(undefined);
+  const [mode, setMode] = useState<EmailSendingMode>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const refresh = () =>
+  const refresh = () => {
     listEmailAccounts()
       .then(setAccounts)
       .catch(() => setAccounts([]));
+    getSendingMode()
+      .then(setMode)
+      .catch(() => setMode(null));
+  };
 
   useEffect(() => {
     refresh();
   }, []);
 
+  const hasActiveMailbox = (accounts ?? []).some((a) => a.is_active);
+  const mailboxModeActive = mode === "mailbox";
+  const connectDisabled = !mailboxModeActive || hasActiveMailbox;
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("email_connected")) {
-      toast.success("Gmail account connected successfully!");
+    const connected = params.get("email_connected");
+    if (connected) {
+      const label = PROVIDER_LABELS[connected as EmailProvider] ?? connected;
+      toast.success(`${label} account connected successfully!`);
       window.history.replaceState({}, "", window.location.pathname);
       refresh();
     }
     if (params.get("email_error")) {
-      toast.error("Gmail connection failed. Please try again.");
+      toast.error("Mailbox connection failed. Please try again.");
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
 
-  const handleConnect = async () => {
+  const handleConnect = async (provider: EmailProvider) => {
     const orgId = me?.organization?.id;
     if (!orgId) return;
-    setBusy("gmail");
+    setBusy(provider);
     try {
-      const authUrl = await startGmailConnect(orgId);
+      const authUrl =
+        provider === "gmail"
+          ? await startGmailConnect(orgId)
+          : await startMicrosoftConnect(orgId);
       window.location.href = authUrl;
     } catch {
-      toast.error("Failed to start Gmail connection.");
+      toast.error(`Failed to start ${PROVIDER_LABELS[provider]} connection.`);
       setBusy(null);
     }
   };
@@ -88,23 +110,50 @@ export default function ConnectedAccountsCard() {
       <div>
         <h2 className="text-[15px] font-medium text-white">Connected Accounts</h2>
         <p className="text-[12px] text-white/40 mt-0.5">
-          Connect Gmail mailboxes so campaigns send from your company domain.
+          Connect a mailbox so campaigns send from your company domain.
         </p>
       </div>
 
-      <Button
-        size="sm"
-        onClick={handleConnect}
-        disabled={busy === "gmail"}
-        className="bg-violet-600 hover:bg-violet-500 text-white text-[12px] gap-1.5"
-      >
-        {busy === "gmail" ? (
-          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-        ) : (
-          <ExternalLink className="w-3.5 h-3.5" />
-        )}
-        Connect Gmail
-      </Button>
+      {!mailboxModeActive ? (
+        <p className="text-[12px] text-amber-400/80">
+          Mailbox connections require Customer Mailbox as the sending mode —
+          set it above first.
+        </p>
+      ) : hasActiveMailbox ? (
+        <p className="text-[12px] text-white/40">
+          Only one mailbox can be connected at a time. Remove the current one
+          below to connect a different mailbox.
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          onClick={() => handleConnect("gmail")}
+          disabled={busy === "gmail" || connectDisabled}
+          className="bg-violet-600 hover:bg-violet-500 text-white text-[12px] gap-1.5"
+        >
+          {busy === "gmail" ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <ExternalLink className="w-3.5 h-3.5" />
+          )}
+          Connect Gmail
+        </Button>
+        <Button
+          size="sm"
+          onClick={() => handleConnect("microsoft")}
+          disabled={busy === "microsoft" || connectDisabled}
+          className="bg-violet-600 hover:bg-violet-500 text-white text-[12px] gap-1.5"
+        >
+          {busy === "microsoft" ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : (
+            <ExternalLink className="w-3.5 h-3.5" />
+          )}
+          Connect Microsoft 365
+        </Button>
+      </div>
 
       <div className="rounded-xl border border-white/[0.06] bg-white/[0.03] divide-y divide-white/[0.06]">
         {accounts === undefined ? (
@@ -135,7 +184,8 @@ export default function ConnectedAccountsCard() {
                       }`}
                     />
                     <span className="text-[11px] text-white/40">
-                      Gmail · {acct.is_active ? "Active" : "Reconnect needed"}
+                      {PROVIDER_LABELS[acct.provider] ?? acct.provider} ·{" "}
+                      {acct.is_active ? "Active" : "Reconnect needed"}
                     </span>
                   </div>
                 </div>

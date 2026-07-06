@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     AWS_SES_SMTP_USER: str = ""
     AWS_SES_SMTP_PASS: str = ""
 
+    # Frontend-only visibility switch for AWS SES UI (sending-mode option,
+    # sender settings/verification card). Purely cosmetic: backend routes,
+    # the email_routing/organization_email APIs, and the database are
+    # unaffected either way — an org already in SES mode keeps sending via
+    # SES even when this is False. Exposed to the frontend via /auth/me.
+    # Defaults True so existing deployments see no change unless they
+    # explicitly opt out.
+    SES_ENABLED: bool = True
+
     # IMAP settings for inbound email reply detection (legacy fallback)
     IMAP_HOST: str = ""
     IMAP_PORT: int = 993
@@ -423,14 +432,21 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     # Must match the Authorized Redirect URI configured in Google Cloud Console.
-    GOOGLE_REDIRECT_URI: str = "https://api.tellaigent.ai/auth/google/callback"
+    GOOGLE_REDIRECT_URI: str
     # Gmail send OAuth (customer-owned email) — separate redirect from calendar.
-    GOOGLE_EMAIL_REDIRECT_URI: str = (
-        "https://api.tellaigent.ai/auth/google/email/callback"
-    )
+    GOOGLE_EMAIL_REDIRECT_URI: str
     # Fernet key for encrypting OAuth tokens at rest.
     # Generate: from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())
     TOKEN_ENCRYPTION_KEY: str = ""
+
+    # ------------------------------------------------------------------
+    # Microsoft 365 email integration (delegated Mail.Send via Graph)
+    # ------------------------------------------------------------------
+    MICROSOFT_CLIENT_ID: str = ""
+    MICROSOFT_CLIENT_SECRET: str = ""
+    MICROSOFT_EMAIL_REDIRECT_URI: str = (
+        "https://api.tellaigent.ai/auth/microsoft/email/callback"
+    )
     # Default meeting duration when no override is specified (minutes).
     CALENDAR_DEFAULT_DURATION_MINUTES: int = 30
     # How many days ahead to search for free slots.

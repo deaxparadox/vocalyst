@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from common.security.authorization import require_role
 from common.security.dependencies import get_current_user
 from common.security.roles import Role
+from config.settings import settings
 from database.dependencies import get_db
 from modules.auth.audit_model import AuditLog
 from modules.auth.dependencies import get_current_org
@@ -84,6 +85,8 @@ async def me(
         "organization": (
             {"id": str(org.id), "name": org.name} if org else None
         ),
+        # Frontend-only visibility switch — see config.settings.SES_ENABLED.
+        "ses_enabled": settings.SES_ENABLED,
     }
 
 

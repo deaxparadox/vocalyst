@@ -62,6 +62,13 @@ class OrganizationEmailSettings(BaseModel):
     # When the identity first became verified.
     verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
+    # Org-wide email sending channel ("ses" | "mailbox" | NULL = unset).
+    # Persisted here for migration simplicity (one row per org already
+    # exists), but this column is owned at the service layer exclusively by
+    # ``modules.email_routing.service.EmailRoutingService`` — read/write it
+    # only through that service, never through ``OrganizationEmailService``.
+    sending_mode: Mapped[str | None] = mapped_column(String(16), nullable=True)
+
     __table_args__ = (
         UniqueConstraint(
             "organization_id",

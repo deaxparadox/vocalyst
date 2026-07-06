@@ -33,14 +33,14 @@ export async function getCalendarStatus(): Promise<CalendarIntegration | null> {
 
 /** Start Google OAuth — returns the URL to redirect the user to. */
 export async function startGoogleOAuth(orgId: string): Promise<string> {
-  const token = localStorage.getItem("token") ?? "";
-  const res = await fetch(
-    `${getApiOrigin()}/auth/google?org_id=${encodeURIComponent(orgId)}`,
-    { headers: { Authorization: `Bearer ${token}` } }
+  // Routed through the shared `api` instance (absolute URL bypasses its
+  // /api/v1 baseURL) so the auth-refresh interceptor covers this call too —
+  // a raw fetch() here would 401 outright on an expired access token.
+  const { data } = await api.get<{ auth_url: string }>(
+    `${getApiOrigin()}/auth/google`,
+    { params: { org_id: orgId } }
   );
-  if (!res.ok) throw new Error(`${res.status}`);
-  const { auth_url } = await res.json();
-  return auth_url;
+  return data.auth_url;
 }
 
 /** Disconnect (revoke + delete) the calendar integration. */

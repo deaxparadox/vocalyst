@@ -1,7 +1,12 @@
 """Meeting confirmation email — HTML + plain text.
 
-Sent fire-and-forget after a successful Google Calendar booking.
-Uses the organization's verified SES sender identity.
+Sent fire-and-forget after a successful Google Calendar booking. Routed
+through :class:`~modules.email_routing.service.EmailRoutingService`, which
+sends via AWS SES or the org's connected mailbox depending on the org's
+configured email sending mode. (Previously hardcoded to SES regardless of
+mode, which would fail outright for every org running in Mailbox mode with
+no SES sender configured — this is the same class of bug that existed in
+the AI auto-reply path, fixed the same way.)
 """
 
 from __future__ import annotations
@@ -181,10 +186,11 @@ async def send_meeting_confirmation(
     email_account_id: uuid.UUID | None = None,
     db=None,
 ) -> bool:
-    """Send the HTML confirmation email via the org's verified SES sender.
+    """Send the HTML confirmation email via the org's configured sending channel.
 
-    ``email_account_id`` is accepted for API compatibility but is no longer
-    used for sender resolution.
+    ``email_account_id`` is accepted for API compatibility but is not used
+    for sender resolution — routing is org-wide via ``EmailRoutingService``,
+    not per-call.
 
     Returns ``True`` when the message was sent successfully.
     """
@@ -204,9 +210,9 @@ async def send_meeting_confirmation(
         import asyncio as _asyncio
 
         def _send_sync() -> None:
-            from modules.organization_email.service import OrganizationEmailService
+            from modules.email_routing.service import EmailRoutingService
 
-            OrganizationEmailService.send_customer_email(
+            EmailRoutingService.send(
                 db,
                 org_id,
                 to=to_email,

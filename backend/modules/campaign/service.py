@@ -381,18 +381,49 @@ class CampaignService:
     def _validate_org_email_for_activation(
         db: Session, org_id: uuid.UUID, campaign: Campaign
     ) -> None:
-        """Block activation when the workflow contains EMAIL nodes but the org
-        sender identity is missing, unverified, or failed."""
+        """Block activation when the workflow contains EMAIL nodes but the
+        org's configured email sending mode has no usable channel.
+
+        Resolution is org-wide via ``EmailRoutingService`` — not per-campaign
+        ``campaign.email_account_id`` — since at most one mailbox can ever be
+        active for an org in Mailbox mode, and SES uses one org-wide sender
+        identity. ``campaign.email_account_id`` remains a valid, persisted
+        field (set via ``PATCH /campaigns/{id}/sender``) but is no longer the
+        deciding input here.
+        """
         workflow = WorkflowRepository.get_latest_for_campaign(db, campaign.id)
         if not _workflow_has_email_nodes(workflow):
             return
 
-        from modules.organization_email.service import OrganizationEmailService
+        from modules.email_routing.service import EmailRoutingService
 
-        try:
-            OrganizationEmailService.resolve_sender(db, org_id)
-        except ValueError as exc:
-            raise HTTPException(400, str(exc)) from exc
+        mode = EmailRoutingService.get_mode(db, org_id)
+
+        if mode == EmailRoutingService.MODE_SES:
+            from modules.organization_email.service import OrganizationEmailService
+
+            try:
+                OrganizationEmailService.resolve_sender(db, org_id)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            return
+
+        if mode == EmailRoutingService.MODE_MAILBOX:
+            from modules.email_accounts.service import EmailAccountService
+
+            if EmailAccountService.get_active_account(db, org_id) is None:
+                raise HTTPException(
+                    400,
+                    "Connect a Gmail or Microsoft mailbox in Settings before "
+                    "activating a campaign with email steps.",
+                )
+            return
+
+        raise HTTPException(
+            400,
+            "Configure an email sending mode (AWS SES or Customer Mailbox) "
+            "in Settings before activating a campaign with email steps.",
+        )
 
     @staticmethod
     def activate(db: Session, campaign: Campaign) -> dict:

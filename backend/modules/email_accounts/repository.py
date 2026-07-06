@@ -31,6 +31,21 @@ class EmailAccountRepository:
         )
 
     @staticmethod
+    def get_active_for_org(db: Session, org_id: uuid.UUID) -> EmailAccount | None:
+        """Return the org's single active mailbox, or ``None``.
+
+        Ties (more than one active row — always possible pre-mode-gating,
+        since nothing enforced exclusivity before) resolve to the most
+        recently updated account.
+        """
+        return (
+            db.query(EmailAccount)
+            .filter_by(organization_id=org_id, is_active=True)
+            .order_by(EmailAccount.updated_at.desc())
+            .first()
+        )
+
+    @staticmethod
     def upsert(
         db: Session,
         *,

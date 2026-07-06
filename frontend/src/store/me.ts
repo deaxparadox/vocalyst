@@ -51,3 +51,10 @@ export function canAccessWorkspace(role?: string | null) {
 export function canAccessInsights(role?: string | null) {
   return role === "owner" || role === "admin";
 }
+
+/** AWS SES UI visibility — backend-driven, see config.settings.SES_ENABLED.
+ * Defaults true (matches the backend default) while `me` hasn't loaded yet,
+ * so there's no visible flash of hidden SES UI before the fetch resolves. */
+export function isSesEnabled(data?: CurrentUser | null) {
+  return data?.ses_enabled ?? true;
+}

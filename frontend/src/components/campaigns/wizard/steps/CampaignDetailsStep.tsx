@@ -14,6 +14,8 @@ import {
   listEmailAccounts,
   type EmailAccount,
 } from "@/services/emailAccounts";
+import { getSendingMode, type EmailSendingMode } from "@/services/emailRouting";
+import { isSesEnabled, useMe } from "@/store/me";
 import { Link } from "react-router-dom";
 
 interface Props {
@@ -22,13 +24,32 @@ interface Props {
 }
 
 export default function CampaignDetailsStep({ draft, onChange }: Props) {
+  const me = useMe((s) => s.data);
+  const sesEnabled = isSesEnabled(me);
   const [accounts, setAccounts] = useState<EmailAccount[]>([]);
+  const [mode, setMode] = useState<EmailSendingMode>(null);
 
   useEffect(() => {
     listEmailAccounts()
       .then(setAccounts)
       .catch(() => setAccounts([]));
+    getSendingMode()
+      .then(setMode)
+      .catch(() => setMode(null));
   }, []);
+
+  const activeMailbox = accounts.find((a) => a.is_active);
+
+  // The org sends from at most one channel at a time — sync the draft's
+  // sender field to reflect it rather than offering a per-campaign choice.
+  useEffect(() => {
+    if (mode === "mailbox") {
+      onChange({ email_account_id: activeMailbox?.id ?? null });
+    } else if (mode === "ses") {
+      onChange({ email_account_id: null });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, activeMailbox?.id]);
 
   return (
     <div className="flex flex-col gap-8">
@@ -85,47 +106,41 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
 
         <div className="flex flex-col gap-2">
           <Label className="text-white/55 text-[10px] uppercase tracking-[0.12em] font-semibold">
-            Sender Email Account
+            Email Sender
           </Label>
-          {accounts.length === 0 ? (
-            <p className="text-[12px] text-white/40">
-              No mailboxes connected.{" "}
-              <Link to="/settings" className="text-violet-400 hover:underline">
-                Connect Gmail in Settings
+          {mode === "ses" && sesEnabled ? (
+            <p className="text-[13px] text-white/70">
+              AWS SES — organization default sender
+            </p>
+          ) : mode === "ses" ? (
+            <p className="text-[13px] text-white/70">
+              Organization default sender
+            </p>
+          ) : mode === "mailbox" ? (
+            activeMailbox ? (
+              <p className="text-[13px] text-white/70">
+                {activeMailbox.display_name ? `${activeMailbox.display_name} · ` : ""}
+                {activeMailbox.email}
+              </p>
+            ) : (
+              <p className="text-[12px] text-white/40">
+                No mailbox connected.{" "}
+                <Link to="/settings?tab=integrations" className="text-violet-400 hover:underline">
+                  Connect one in Settings
+                </Link>
+              </p>
+            )
+          ) : (
+            <p className="text-[12px] text-amber-400/80">
+              No email sending mode configured.{" "}
+              <Link to="/settings?tab=integrations" className="text-violet-400 hover:underline">
+                Set one in Settings
               </Link>
             </p>
-          ) : (
-            <Select
-              value={draft.email_account_id ?? "default"}
-              onValueChange={(v) =>
-                onChange({ email_account_id: v === "default" ? null : v })
-              }
-            >
-              <SelectTrigger className="bg-white/[0.04] border-white/[0.10] text-white h-11 focus:border-violet-500/60 focus:bg-white/[0.06] transition-colors">
-                <SelectValue placeholder="Select sender…" />
-              </SelectTrigger>
-              <SelectContent className="bg-[#111114] border-white/[0.10] shadow-2xl shadow-black/50">
-                <SelectItem
-                  value="default"
-                  className="text-white/80 focus:bg-violet-900/30 focus:text-white"
-                >
-                  Default (platform SMTP)
-                </SelectItem>
-                {accounts.map((a) => (
-                  <SelectItem
-                    key={a.id}
-                    value={a.id}
-                    className="text-white/80 focus:bg-violet-900/30 focus:text-white"
-                  >
-                    {a.display_name ? `${a.display_name} · ` : ""}
-                    {a.email}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           )}
           <p className="text-[11px] text-white/25">
-            Outbound emails and meeting invites use this mailbox when set.
+            Set organization-wide in Settings → Integrations — every campaign
+            with email steps sends from this channel.
           </p>
         </div>
       </div>
