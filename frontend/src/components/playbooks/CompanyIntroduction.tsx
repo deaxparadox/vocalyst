@@ -93,7 +93,7 @@ export default function CompanyIntroduction({
       <Field
         label="Company Introduction"
         required
-        hint="One sentence: what you do and who you help."
+        hint="One sentence: what you do and who you help. Used as background context the agent draws on when explaining the company — not spoken as the opening greeting."
       >
         <Textarea
           disabled={!canEdit}
@@ -156,7 +156,7 @@ export default function CompanyIntroduction({
 
       <Field
         label="Custom opening line (optional)"
-        hint='Leave blank to auto-generate: "Hi, this is {agent_name} from {company_name}." plus your introduction.'
+        hint={`The agent's first spoken line. Leave blank to auto-generate: "Hi, this is {agent_name} from {company_name}."`}
       >
         <Input
           disabled={!canEdit}

@@ -134,8 +134,10 @@ class Playbook(BaseModel):
         String(16), nullable=True
     )
 
-    # Company introduction — used in opening line + system prompt. Nullable for
-    # backward compatibility with playbooks that only use ``default_context``.
+    # Company background copy surfaced in the system prompt as context (see
+    # company_prompt_block). Not spoken verbatim as the opening greeting —
+    # that comes from ``opening_line`` above. Nullable for backward
+    # compatibility with playbooks that only use ``default_context``.
     company_name: Mapped[str | None] = mapped_column(
         String(120), nullable=True
     )

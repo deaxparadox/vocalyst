@@ -645,7 +645,7 @@ export default function Playbooks() {
               <Card
                 icon={<Building2 size={14} className="text-violet-600 dark:text-violet-300" />}
                 title="Company Introduction"
-                subtitle="How the AI introduces your company on every call."
+                subtitle="Identity and background the agent uses on calls."
               >
                 <CompanyIntroduction
                   detail={detail}

@@ -171,14 +171,16 @@ def resolve_opening_line(
     agent_name: str,
     lead_name: str | None = None,
 ) -> str | None:
-    """Opening utterance for TTS — custom line or auto-generated from company fields.
+    """Opening utterance for TTS — custom line or auto-generated agent identity.
 
     When ``opening_line`` is set, ``{agent_name}``, ``{company_name}``, and
     ``{lead_name}`` placeholders are expanded. When empty but ``company_name``
     is configured, builds:
 
-    ``Hi {lead_name}, this is {agent} from {company}. {company_intro}``
+    ``Hi {lead_name}, this is {agent} from {company}.``
 
+    ``company_intro`` is background company context surfaced to the model via
+    ``company_prompt_block`` — it is never spoken verbatim as the greeting.
     ``lead_name`` is omitted from the greeting when not provided.
     """
 
@@ -203,8 +205,6 @@ def resolve_opening_line(
     greeting = f"Hi {lead_name}" if lead_name and lead_name.strip() else "Hi"
     if company:
         line = f"{greeting}, this is {agent_name} from {company}."
-        if profile.company_intro:
-            line = f"{line} {profile.company_intro.strip()}"
     else:
         line = f"{greeting}, this is {agent_name}."
     return line

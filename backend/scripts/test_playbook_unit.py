@@ -102,8 +102,8 @@ def test_company_prompt_and_opening() -> None:
 
     opening = resolve_opening_line(runtime, agent_name="Alex")
     assert opening is not None
-    assert opening.startswith("Hi, this is Alex from Aifficient.")
-    assert "We help businesses" in opening
+    assert opening == "Hi, this is Alex from Aifficient."
+    assert "We help businesses" not in opening
 
     prompt = render_system_prompt(
         persona="outbound_sdr",
