@@ -88,10 +88,7 @@ export function previewOpeningLine(detail: PlaybookDetail): string | null {
   if (!hasIdentity) return null;
 
   if (company) {
-    let line = `Hi, this is ${agent} from ${company}.`;
-    const intro = detail.company_intro?.trim();
-    if (intro) line = `${line} ${intro}`;
-    return line;
+    return `Hi, this is ${agent} from ${company}.`;
   }
   return `Hi, this is ${agent}.`;
 }
