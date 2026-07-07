@@ -99,8 +99,16 @@ async def list_campaigns(
     db: Session = Depends(get_db),
     tenant=Depends(get_current_tenant),
 ):
+    from modules.folders.service import FolderService
+
+    visible = FolderService.resolve_visible_folder_ids(db, tenant)
     campaigns, total = CampaignService.list(
-        db, _org_uuid(tenant), status=status, limit=limit, offset=offset
+        db,
+        _org_uuid(tenant),
+        status=status,
+        limit=limit,
+        offset=offset,
+        visible_folder_ids=visible,
     )
     return CampaignListResponse(campaigns=campaigns, total=total)
 

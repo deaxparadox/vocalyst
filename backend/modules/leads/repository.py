@@ -13,13 +13,26 @@ from modules.leads.model import Lead, LeadList, lead_list_memberships
 class LeadListRepository:
     @staticmethod
     def list_by_org(
-        db: Session, organization_id: uuid.UUID
+        db: Session,
+        organization_id: uuid.UUID,
+        *,
+        visible_folder_ids: set[uuid.UUID] | None = None,
     ) -> list[LeadList]:
-        stmt = (
-            select(LeadList)
-            .where(LeadList.organization_id == organization_id)
-            .order_by(LeadList.created_at.desc())
+        """``visible_folder_ids=None`` means no folder restriction
+        (OWNER/ADMIN). Otherwise, Unfiled lists stay visible to everyone —
+        only lists filed into a folder outside the caller's membership are
+        excluded (see FolderService.resolve_visible_folder_ids)."""
+        stmt = select(LeadList).where(
+            LeadList.organization_id == organization_id
         )
+        if visible_folder_ids is not None:
+            stmt = stmt.where(
+                or_(
+                    LeadList.folder_id.is_(None),
+                    LeadList.folder_id.in_(visible_folder_ids),
+                )
+            )
+        stmt = stmt.order_by(LeadList.created_at.desc())
         return list(db.execute(stmt).scalars())
 
     @staticmethod
@@ -55,11 +68,18 @@ class LeadListRepository:
         *,
         name: str | None = None,
         description: str | None = None,
+        set_folder_id: bool = False,
+        folder_id: uuid.UUID | None = None,
     ) -> LeadList:
         if name is not None:
             lead_list.name = name.strip()
         if description is not None:
             lead_list.description = description
+        # folder_id is tri-state (unset / a folder / explicitly cleared to
+        # Unfiled) so it needs its own "did the caller touch this?" flag
+        # rather than relying on None-means-no-change like the fields above.
+        if set_folder_id:
+            lead_list.folder_id = folder_id
         db.flush()
         return lead_list
 

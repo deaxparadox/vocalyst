@@ -30,6 +30,8 @@ export interface Lead {
 export interface LeadList {
   id: string;
   organization_id: string;
+  /** Folder this list is filed into, or null when Unfiled. */
+  folder_id: string | null;
   name: string;
   description: string | null;
   /** Populated by GET /lead-lists since backend now returns it. */
@@ -76,11 +78,13 @@ export interface UpdateLeadInput {
 export interface CreateLeadListInput {
   name: string;
   description?: string | null;
+  folder_id?: string | null;
 }
 
 export interface UpdateLeadListInput {
   name?: string;
   description?: string | null;
+  folder_id?: string | null;
 }
 
 // --------------------------------------------------------------------------

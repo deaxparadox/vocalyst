@@ -58,8 +58,12 @@ def list_lead_lists(
     tenant=Depends(get_current_tenant),
 ):
     from modules.leads.model import lead_list_memberships
+    from modules.folders.service import FolderService
 
-    rows = LeadsService.list_lead_lists(db, _org_id(tenant))
+    visible = FolderService.resolve_visible_folder_ids(db, tenant)
+    rows = LeadsService.list_lead_lists(
+        db, _org_id(tenant), visible_folder_ids=visible
+    )
 
     # Bulk-count memberships for all lists in one query.
     if rows:

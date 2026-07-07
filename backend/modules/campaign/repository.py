@@ -65,12 +65,20 @@ class CampaignRepository:
         status: str | None = None,
         limit: int = 200,
         offset: int = 0,
+        visible_folder_ids: set[uuid.UUID] | None = None,
     ) -> tuple[list[Campaign], int]:
         base = select(Campaign).where(
             Campaign.organization_id == organization_id
         )
         if status is not None:
             base = base.where(Campaign.status == status)
+        if visible_folder_ids is not None:
+            base = base.where(
+                or_(
+                    Campaign.folder_id.is_(None),
+                    Campaign.folder_id.in_(visible_folder_ids),
+                )
+            )
 
         total = db.execute(
             select(func.count()).select_from(base.subquery())

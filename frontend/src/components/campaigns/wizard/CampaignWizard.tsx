@@ -191,12 +191,20 @@ function ProgressIndicator({ current }: { current: number }) {
 interface Props {
   onClose: () => void;
   onCreated: () => void;
+  /** Pre-select this folder — e.g. when launched from a folder's detail view. */
+  initialFolderId?: string | null;
 }
 
-export default function CampaignWizard({ onClose, onCreated }: Props) {
+export default function CampaignWizard({ onClose, onCreated, initialFolderId }: Props) {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
-  const [draft, setDraft] = useState<WizardDraft>(loadDraft);
+  const [draft, setDraft] = useState<WizardDraft>(() => {
+    const d = loadDraft();
+    // A folder passed in from context always wins over a stale localStorage
+    // draft — the whole point is "this campaign belongs to the folder I'm
+    // looking at right now", not whatever an earlier unrelated session set.
+    return initialFolderId ? { ...d, folder_id: initialFolderId } : d;
+  });
   const [submitting, setSubmitting] = useState(false);
 
   // Sync draft to localStorage on every change.
@@ -229,6 +237,7 @@ export default function CampaignWizard({ onClose, onCreated }: Props) {
         name: draft.name.trim(),
         playbook_id: inferCampaignPlaybookId(draft.workflow_nodes),
         lead_list_id: draft.lead_list_id,
+        folder_id: draft.folder_id,
         email_account_id: draft.email_account_id,
         schedule: {
           start_immediately: draft.start_immediately,
@@ -269,7 +278,9 @@ export default function CampaignWizard({ onClose, onCreated }: Props) {
       clearDraft();
       onCreated();
       onClose();
-      navigate(`/campaigns`);
+      // Launched from a folder's detail view — return there instead of the
+      // global Campaigns page. Otherwise, preserve the existing behavior.
+      navigate(initialFolderId ? `/folders/${initialFolderId}` : "/campaigns");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Submission failed");
     } finally {

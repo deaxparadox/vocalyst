@@ -102,6 +102,7 @@ class CreateCampaign(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     playbook_id: uuid.UUID | None = None
     lead_list_id: uuid.UUID | None = None
+    folder_id: uuid.UUID | None = None
     schedule: CampaignSchedule | None = None
     business_hours: CampaignBusinessHours | None = None
     retry_config: CampaignRetryConfig | None = None
@@ -117,6 +118,7 @@ class UpdateCampaign(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     playbook_id: uuid.UUID | None = None
     lead_list_id: uuid.UUID | None = None
+    folder_id: uuid.UUID | None = None
     schedule: CampaignSchedule | None = None
     business_hours: CampaignBusinessHours | None = None
     retry_config: CampaignRetryConfig | None = None
@@ -152,6 +154,7 @@ class CampaignOut(BaseModel):
     status: str
     playbook_id: uuid.UUID | None = None
     lead_list_id: uuid.UUID | None = None
+    folder_id: uuid.UUID | None = None
     scheduled_at: datetime | None = None
     timezone: str | None = None
     business_hours: dict | None = None

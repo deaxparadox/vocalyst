@@ -48,6 +48,8 @@ import {
   type PlaybookSummary,
 } from "@/services/playbook";
 import { listLeadLists, type LeadList } from "@/services/leadList";
+import { listFolders } from "@/services/folders";
+import type { Folder } from "@/types/folder";
 import {
   WEEKDAYS,
   type CampaignDraft,
@@ -113,6 +115,7 @@ const launchSchema = z.object({
   // Required only at launch time (checked manually in handleLaunch).
   playbook_id: z.string().nullable().optional(),
   lead_list_id: z.string().nullable().optional(),
+  folder_id: z.string().nullable().optional(),
   schedule: scheduleSchema,
   business_hours: businessHoursSchema,
 });
@@ -161,6 +164,8 @@ function defaultDraft(): CampaignDraft {
     name: "",
     playbook_id: null,
     lead_list_id: null,
+    folder_id: null,
+    email_account_id: null,
     schedule: {
       date: todayLocalISODate(),
       time: "09:00",
@@ -216,6 +221,7 @@ export default function CreateCampaignDialog({
 
   const [playbooks, setPlaybooks] = useState<PlaybookSummary[]>([]);
   const [leadLists, setLeadLists] = useState<LeadList[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
   const [loadingRefs, setLoadingRefs] = useState(false);
   const [submitting, setSubmitting] = useState<"draft" | "launch" | null>(null);
   const refsLoadedRef = useRef(false);
@@ -244,9 +250,10 @@ export default function CreateCampaignDialog({
   const loadRefs = useCallback(async () => {
     setLoadingRefs(true);
     try {
-      const [pbs, lists] = await Promise.all([
+      const [pbs, lists, folderList] = await Promise.all([
         listPlaybooks(true).catch(() => listPlaybooks()),
         listLeadLists(),
+        listFolders(),
       ]);
 
       // When editing, guarantee the campaign's current playbook + lead list
@@ -280,6 +287,7 @@ export default function CreateCampaignDialog({
         mergedLists = [
           {
             id: campaign.lead_list_id,
+            folder_id: null,
             name: campaign.lead_list_name ?? "Current lead list",
             description: null,
             source: null,
@@ -293,6 +301,7 @@ export default function CreateCampaignDialog({
 
       setPlaybooks(mergedPlaybooks);
       setLeadLists(mergedLists);
+      setFolders(folderList);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to load form data"
@@ -474,7 +483,7 @@ export default function CreateCampaignDialog({
             title="Targeting"
             hint="Pick the playbook to follow and the list of leads to call"
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               <FormField
                 label="Playbook"
                 required={!isEditing}
@@ -581,6 +590,43 @@ export default function CreateCampaignDialog({
                                 {(list.lead_count ?? 0).toLocaleString()}
                               </span>
                             </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                />
+              </FormField>
+
+              <FormField label="Folder" error={errors.folder_id?.message}>
+                <Controller
+                  control={control}
+                  name="folder_id"
+                  render={({ field }) => (
+                    <Select
+                      value={field.value ?? "__none__"}
+                      onValueChange={(v) =>
+                        field.onChange(v === "__none__" ? null : v)
+                      }
+                      disabled={loadingRefs}
+                    >
+                      <SelectTrigger className="w-full h-9 bg-white/[0.03] border-white/[0.08] text-[13px]">
+                        <SelectValue
+                          placeholder={loadingRefs ? "Loading…" : "Unfiled"}
+                        />
+                      </SelectTrigger>
+                      <SelectContent
+                        className="bg-[#111114] border-white/[0.08]"
+                        position="popper"
+                      >
+                        <SelectItem value="__none__">
+                          <span className="text-white/40 text-[13px]">
+                            Unfiled
+                          </span>
+                        </SelectItem>
+                        {folders.map((f) => (
+                          <SelectItem key={f.id} value={f.id}>
+                            {f.name}
                           </SelectItem>
                         ))}
                       </SelectContent>

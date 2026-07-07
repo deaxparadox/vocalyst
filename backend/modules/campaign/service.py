@@ -96,12 +96,19 @@ class CampaignService:
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
 
+        if data.folder_id is not None:
+            from modules.folders.repository import FolderRepository
+
+            if FolderRepository.get(db, org_id, data.folder_id) is None:
+                raise HTTPException(404, "Folder not found")
+
         campaign = Campaign(
             organization_id=org_id,
             name=data.name.strip(),
             status=status,
             playbook_id=data.playbook_id,
             lead_list_id=data.lead_list_id,
+            folder_id=data.folder_id,
             scheduled_at=scheduled_at,
             timezone=timezone,
             business_hours=(
@@ -150,9 +157,15 @@ class CampaignService:
         status: str | None = None,
         limit: int = 200,
         offset: int = 0,
+        visible_folder_ids: set[uuid.UUID] | None = None,
     ) -> tuple[list[CampaignOut], int]:
         rows, total = CampaignRepository.list_by_org(
-            db, org_id, status=status, limit=limit, offset=offset
+            db,
+            org_id,
+            status=status,
+            limit=limit,
+            offset=offset,
+            visible_folder_ids=visible_folder_ids,
         )
         return CampaignService._enrich(db, rows), total
 
@@ -186,6 +199,7 @@ class CampaignService:
                     status=r.status,
                     playbook_id=r.playbook_id,
                     lead_list_id=r.lead_list_id,
+                    folder_id=r.folder_id,
                     scheduled_at=r.scheduled_at,
                     timezone=r.timezone,
                     business_hours=r.business_hours,
@@ -228,6 +242,16 @@ class CampaignService:
             campaign.playbook_id = fields["playbook_id"]
         if "lead_list_id" in fields:
             campaign.lead_list_id = fields["lead_list_id"]
+        if "folder_id" in fields:
+            if fields["folder_id"] is not None:
+                from modules.folders.repository import FolderRepository
+
+                if (
+                    FolderRepository.get(db, org_id, fields["folder_id"])
+                    is None
+                ):
+                    raise HTTPException(404, "Folder not found")
+            campaign.folder_id = fields["folder_id"]
         if "schedule" in fields and data.schedule is not None:
             campaign.scheduled_at = compute_scheduled_at(
                 start_immediately=data.schedule.start_immediately,

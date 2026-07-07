@@ -50,6 +50,7 @@ export type Campaign = {
   prompt_template?: string;
   playbook_id?: string | null;
   lead_list_id?: string | null;
+  folder_id?: string | null;
   email_account_id?: string | null;
   scheduled_at?: string | null;
   timezone?: string | null;
@@ -65,6 +66,7 @@ export type CampaignOut = {
   status: CampaignStatus | string;
   playbook_id: string | null;
   lead_list_id: string | null;
+  folder_id?: string | null;
   email_account_id: string | null;
   scheduled_at: string | null;
   timezone: string | null;
@@ -107,6 +109,7 @@ export type CampaignDraft = {
   name: string;
   playbook_id: string | null;
   lead_list_id: string | null;
+  folder_id?: string | null;
   schedule: {
     /** Local date "YYYY-MM-DD". */
     date: string | null;

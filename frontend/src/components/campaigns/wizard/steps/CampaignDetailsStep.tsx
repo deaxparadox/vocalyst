@@ -17,6 +17,8 @@ import {
 import { getSendingMode, type EmailSendingMode } from "@/services/emailRouting";
 import { isSesEnabled, useMe } from "@/store/me";
 import { Link } from "react-router-dom";
+import { listFolders } from "@/services/folders";
+import type { Folder } from "@/types/folder";
 
 interface Props {
   draft: WizardDraft;
@@ -28,6 +30,7 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
   const sesEnabled = isSesEnabled(me);
   const [accounts, setAccounts] = useState<EmailAccount[]>([]);
   const [mode, setMode] = useState<EmailSendingMode>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
 
   useEffect(() => {
     listEmailAccounts()
@@ -36,6 +39,9 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
     getSendingMode()
       .then(setMode)
       .catch(() => setMode(null));
+    listFolders()
+      .then(setFolders)
+      .catch(() => setFolders([]));
   }, []);
 
   const activeMailbox = accounts.find((a) => a.is_active);
@@ -77,6 +83,34 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
           ) : (
             <p className="text-[11px] text-white/25">{draft.name.trim().length}/200 characters</p>
           )}
+        </div>
+
+        {/* Folder */}
+        <div className="flex flex-col gap-2">
+          <Label className="text-white/55 text-[10px] uppercase tracking-[0.12em] font-semibold">
+            Folder
+          </Label>
+          <Select
+            value={draft.folder_id ?? "__none__"}
+            onValueChange={(v) => onChange({ folder_id: v === "__none__" ? null : v })}
+          >
+            <SelectTrigger className="bg-white/[0.04] border-white/[0.10] text-white h-11 focus:border-violet-500/60 focus:bg-white/[0.06] transition-colors">
+              <SelectValue placeholder="Unfiled" />
+            </SelectTrigger>
+            <SelectContent className="bg-[#111114] border-white/[0.10] shadow-2xl shadow-black/50">
+              <SelectItem value="__none__" className="text-white/60 focus:bg-violet-900/30 focus:text-white">
+                Unfiled
+              </SelectItem>
+              {folders.map((f) => (
+                <SelectItem key={f.id} value={f.id} className="text-white/80 focus:bg-violet-900/30 focus:text-white">
+                  {f.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-white/25">
+            Group this campaign with a client's lead lists and playbooks
+          </p>
         </div>
 
         {/* Timezone */}

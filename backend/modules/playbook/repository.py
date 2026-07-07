@@ -62,6 +62,7 @@ class PlaybookRepository:
         *,
         status: str | None = None,
         include_archived: bool = False,
+        visible_folder_ids: set[uuid.UUID] | None = None,
     ) -> Sequence[Playbook]:
         q = db.query(Playbook).filter(
             Playbook.organization_id == organization_id
@@ -70,6 +71,15 @@ class PlaybookRepository:
             q = q.filter(Playbook.status == status)
         elif not include_archived:
             q = q.filter(Playbook.status != PLAYBOOK_STATUS_ARCHIVED)
+        if visible_folder_ids is not None:
+            from sqlalchemy import or_
+
+            q = q.filter(
+                or_(
+                    Playbook.folder_id.is_(None),
+                    Playbook.folder_id.in_(visible_folder_ids),
+                )
+            )
         return q.order_by(Playbook.updated_at.desc()).all()
 
     @staticmethod

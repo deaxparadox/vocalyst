@@ -17,6 +17,7 @@ from modules.ai.qualification import (
 )
 from modules.playbook.exceptions import (
     PlaybookConflictError,
+    PlaybookError,
     PlaybookNotFoundError,
     PlaybookValidationError,
 )
@@ -222,6 +223,7 @@ def _detail(playbook: Playbook, fields: list[PlaybookField]) -> PlaybookDetail:
         organization_id=playbook.organization_id,
         name=playbook.name,
         description=playbook.description,
+        folder_id=playbook.folder_id,
         status=playbook.status,  # type: ignore[arg-type]
         framework=playbook.framework,  # type: ignore[arg-type]
         persona_name=playbook.persona_name,
@@ -271,18 +273,21 @@ class PlaybookService:
         organization_id: uuid.UUID,
         *,
         active_only: bool = False,
+        visible_folder_ids: set[uuid.UUID] | None = None,
     ) -> list[PlaybookSummary]:
         status = PLAYBOOK_STATUS_ACTIVE if active_only else None
         rows = PlaybookRepository.list_for_org(
             db,
             organization_id,
             status=status,
+            visible_folder_ids=visible_folder_ids,
         )
         return [
             PlaybookSummary(
                 id=r.id,
                 name=r.name,
                 description=r.description,
+                folder_id=r.folder_id,
                 status=r.status,  # type: ignore[arg-type]
                 framework=r.framework,  # type: ignore[arg-type]
                 persona_name=r.persona_name,
@@ -353,6 +358,15 @@ class PlaybookService:
                 f"A playbook named '{data.name}' already exists"
             )
 
+        if data.folder_id is not None:
+            from modules.folders.repository import FolderRepository
+
+            if (
+                FolderRepository.get(db, organization_id, data.folder_id)
+                is None
+            ):
+                raise PlaybookError("Folder not found", status_code=404)
+
         fields_in = data.fields
         if not fields_in and data.framework != PLAYBOOK_FRAMEWORK_CUSTOM:
             fields_in = _default_fields_for_framework(data.framework)
@@ -362,6 +376,7 @@ class PlaybookService:
             created_by=created_by,
             name=data.name.strip(),
             description=data.description,
+            folder_id=data.folder_id,
             status=PLAYBOOK_STATUS_DRAFT,
             framework=data.framework,
             persona_name=data.persona_name,
@@ -437,6 +452,19 @@ class PlaybookService:
 
         if "objections" in provided and data.objections is not None:
             pb.objections = [o.model_dump() for o in data.objections]
+
+        if "folder_id" in provided:
+            if data.folder_id is not None:
+                from modules.folders.repository import FolderRepository
+
+                if (
+                    FolderRepository.get(
+                        db, organization_id, data.folder_id
+                    )
+                    is None
+                ):
+                    raise PlaybookError("Folder not found", status_code=404)
+            pb.folder_id = data.folder_id
 
         voice_changed = False
         for attr in (

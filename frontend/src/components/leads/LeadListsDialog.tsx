@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Edit2,
+  FolderIcon,
   Loader2,
   MoreHorizontal,
   Phone,
@@ -33,6 +34,13 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -60,8 +68,11 @@ import {
   removeLeadsFromList,
   updateLeadList,
 } from "@/services/leads";
+import { listFolders } from "@/services/folders";
+import MoveToFolderDialog from "@/components/folders/MoveToFolderDialog";
 import { leadDisplayName } from "@/types/lead";
 import type { Lead, LeadList } from "@/types/lead";
+import type { Folder } from "@/types/folder";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -79,6 +90,18 @@ interface Props {
   onImportIntoList: (listId: string) => void;
   /** Called after any mutation so the parent can refresh its own list cache. */
   onListsChanged: () => void;
+  /**
+   * Pre-select this folder and jump straight into the create form — e.g.
+   * when launched from a folder's detail view ("+ New Lead List" there).
+   * Still editable in the create form's Folder dropdown.
+   */
+  initialFolderId?: string | null;
+  /**
+   * Jump straight into this list's own detail view — e.g. clicking a lead
+   * list from a folder's detail view. Takes priority over initialFolderId
+   * (the two triggers are mutually exclusive in practice).
+   */
+  initialListId?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -90,6 +113,8 @@ export default function LeadListsDialog({
   onOpenChange,
   onImportIntoList,
   onListsChanged,
+  initialFolderId,
+  initialListId,
 }: Props) {
   const [view, setView] = useState<View>("lists");
   const [lists, setLists] = useState<LeadList[]>([]);
@@ -99,14 +124,21 @@ export default function LeadListsDialog({
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [newFolderId, setNewFolderId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const createInputRef = useRef<HTMLInputElement>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
 
   // Per-item edit state (rename = inline name+desc edit)
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameDescValue, setRenameDescValue] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Move-to-folder (single item + bulk)
+  const [movingList, setMovingList] = useState<LeadList | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
 
   // Detail view — list members
   const [selectedList, setSelectedList] = useState<LeadList | null>(null);
@@ -134,11 +166,17 @@ export default function LeadListsDialog({
     if (open) {
       setView("lists");
       setSelectedList(null);
-      setCreateOpen(false);
+      // Launched from a folder's detail view ("+ New Lead List" there) —
+      // jump straight into the create form, pre-filed into that folder.
+      setCreateOpen(Boolean(initialFolderId));
       setNewName("");
       setNewDesc("");
+      setNewFolderId(initialFolderId ?? null);
       setRenamingId(null);
       setDeletingId(null);
+      setMovingList(null);
+      setSelectedIds(new Set());
+      setBulkMoveOpen(false);
       setDetailSearch("");
       setDetailRawSearch("");
       setDetailPage(0);
@@ -146,7 +184,17 @@ export default function LeadListsDialog({
       setAddRawSearch("");
       setAddSearch("");
       setAddSelected(new Set());
-      void fetchLists();
+      listFolders().then(setFolders).catch(() => setFolders([]));
+      if (initialListId) {
+        // Launched from a folder's detail view (clicked an existing list
+        // there) — jump straight into that list's own detail view.
+        fetchLists().then((data) => {
+          const match = data.find((l) => l.id === initialListId);
+          if (match) enterDetail(match);
+        });
+      } else {
+        void fetchLists();
+      }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -167,8 +215,10 @@ export default function LeadListsDialog({
     try {
       const data = await listLeadLists();
       setLists(data);
+      return data;
     } catch (err) {
       toast.error(formatLeadError(err, "Failed to load lead lists"));
+      return [];
     } finally {
       setListsLoading(false);
     }
@@ -180,22 +230,33 @@ export default function LeadListsDialog({
     if (!name) return;
     setCreating(true);
     try {
-      const created = await createLeadList({ name, description: newDesc.trim() || undefined });
+      const created = await createLeadList({
+        name,
+        description: newDesc.trim() || undefined,
+        folder_id: newFolderId,
+      });
       toast.success(`Lead list "${created.name}" created`);
       setNewName("");
       setNewDesc("");
+      setNewFolderId(null);
       setCreateOpen(false);
       await fetchLists();
       onListsChanged();
-      setSelectedList({ ...created });
-      setDetailLeads([]);
-      setDetailTotal(0);
-      setDetailPage(0);
-      setDetailSearch("");
-      setDetailRawSearch("");
-      setAddPanelOpen(false);
-      setAddSelected(new Set());
-      setView("detail");
+      if (initialFolderId) {
+        // Launched from that folder's detail view — close and return there
+        // instead of drilling into this list's own detail sub-view.
+        onOpenChange(false);
+      } else {
+        setSelectedList({ ...created });
+        setDetailLeads([]);
+        setDetailTotal(0);
+        setDetailPage(0);
+        setDetailSearch("");
+        setDetailRawSearch("");
+        setAddPanelOpen(false);
+        setAddSelected(new Set());
+        setView("detail");
+      }
     } catch (err) {
       toast.error(formatLeadError(err, "Failed to create lead list"));
     } finally {
@@ -251,6 +312,49 @@ export default function LeadListsDialog({
       onListsChanged();
     } catch (err) {
       toast.error(formatLeadError(err, "Failed to delete list"));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Move to folder (single + bulk) — reuses PATCH /lead-lists/{id}
+  // ---------------------------------------------------------------------------
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function handleMoveOne(folderId: string | null) {
+    if (!movingList) return;
+    try {
+      await updateLeadList(movingList.id, { folder_id: folderId });
+      toast.success(`"${movingList.name}" moved`);
+      setMovingList(null);
+      await fetchLists();
+      onListsChanged();
+    } catch (err) {
+      toast.error(formatLeadError(err, "Failed to move lead list"));
+      throw err;
+    }
+  }
+
+  async function handleMoveBulk(folderId: string | null) {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    try {
+      await Promise.all(ids.map((id) => updateLeadList(id, { folder_id: folderId })));
+      toast.success(`${ids.length} list${ids.length === 1 ? "" : "s"} moved`);
+      setBulkMoveOpen(false);
+      setSelectedIds(new Set());
+      await fetchLists();
+      onListsChanged();
+    } catch (err) {
+      toast.error(formatLeadError(err, "Failed to move some lead lists"));
+      throw err;
     }
   }
 
@@ -411,6 +515,7 @@ export default function LeadListsDialog({
   const detailPageCount = Math.ceil(detailTotal / DETAIL_PAGE_SIZE);
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="bg-[#0c0c10] border border-white/[0.08] p-0 gap-0 sm:max-w-2xl">
         {/* ── Header ── */}
@@ -485,15 +590,19 @@ export default function LeadListsDialog({
               creating={creating}
               newName={newName}
               newDesc={newDesc}
+              newFolderId={newFolderId}
+              folders={folders}
               renamingId={renamingId}
               renameValue={renameValue}
               renameDescValue={renameDescValue}
               deletingId={deletingId}
+              selectedIds={selectedIds}
               createInputRef={createInputRef}
               onNewNameChange={setNewName}
               onNewDescChange={setNewDesc}
+              onNewFolderIdChange={setNewFolderId}
               onCreateSubmit={handleCreateList}
-              onCreateCancel={() => { setCreateOpen(false); setNewName(""); setNewDesc(""); }}
+              onCreateCancel={() => { setCreateOpen(false); setNewName(""); setNewDesc(""); setNewFolderId(null); }}
               onRenameValueChange={setRenameValue}
               onRenameDescValueChange={setRenameDescValue}
               onStartRename={startRename}
@@ -503,6 +612,10 @@ export default function LeadListsDialog({
               onConfirmDelete={confirmDelete}
               onCancelDelete={() => setDeletingId(null)}
               onViewDetail={enterDetail}
+              onToggleSelected={toggleSelected}
+              onStartMove={setMovingList}
+              onBulkMove={() => setBulkMoveOpen(true)}
+              onClearSelection={() => setSelectedIds(new Set())}
             />
           ) : (
             <DetailView
@@ -544,6 +657,26 @@ export default function LeadListsDialog({
         </div>
       </DialogContent>
     </Dialog>
+
+    {movingList && (
+      <MoveToFolderDialog
+        open={Boolean(movingList)}
+        onOpenChange={(o) => { if (!o) setMovingList(null); }}
+        folders={folders}
+        title={`Move "${movingList.name}"`}
+        initialFolderId={movingList.folder_id}
+        onConfirm={handleMoveOne}
+      />
+    )}
+
+    <MoveToFolderDialog
+      open={bulkMoveOpen}
+      onOpenChange={setBulkMoveOpen}
+      folders={folders}
+      title={`Move ${selectedIds.size} lead list${selectedIds.size === 1 ? "" : "s"}`}
+      onConfirm={handleMoveBulk}
+    />
+    </>
   );
 }
 
@@ -558,13 +691,17 @@ function ListsView({
   creating,
   newName,
   newDesc,
+  newFolderId,
+  folders,
   renamingId,
   renameValue,
   renameDescValue,
   deletingId,
+  selectedIds,
   createInputRef,
   onNewNameChange,
   onNewDescChange,
+  onNewFolderIdChange,
   onCreateSubmit,
   onCreateCancel,
   onRenameValueChange,
@@ -576,6 +713,10 @@ function ListsView({
   onConfirmDelete,
   onCancelDelete,
   onViewDetail,
+  onToggleSelected,
+  onStartMove,
+  onBulkMove,
+  onClearSelection,
 }: {
   lists: LeadList[];
   loading: boolean;
@@ -583,13 +724,17 @@ function ListsView({
   creating: boolean;
   newName: string;
   newDesc: string;
+  newFolderId: string | null;
+  folders: Folder[];
   renamingId: string | null;
   renameValue: string;
   renameDescValue: string;
   deletingId: string | null;
+  selectedIds: Set<string>;
   createInputRef: React.RefObject<HTMLInputElement | null>;
   onNewNameChange: (v: string) => void;
   onNewDescChange: (v: string) => void;
+  onNewFolderIdChange: (v: string | null) => void;
   onCreateSubmit: (e: React.FormEvent) => void;
   onCreateCancel: () => void;
   onRenameValueChange: (v: string) => void;
@@ -601,9 +746,43 @@ function ListsView({
   onConfirmDelete: (id: string) => void;
   onCancelDelete: () => void;
   onViewDetail: (ll: LeadList) => void;
+  onToggleSelected: (id: string) => void;
+  onStartMove: (ll: LeadList) => void;
+  onBulkMove: () => void;
+  onClearSelection: () => void;
 }) {
+  const folderById = new Map(folders.map((f) => [f.id, f.name]));
+
   return (
     <div className="px-5 py-4 space-y-3">
+      {/* Bulk selection action bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center justify-between rounded-[8px] border border-violet-500/25 bg-violet-500/10 px-3 py-2">
+          <span className="text-[12px] text-white/75">
+            {selectedIds.size} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-2.5 text-[11px] bg-violet-600 hover:bg-violet-500 text-white"
+              onClick={onBulkMove}
+            >
+              Move to folder…
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2.5 text-[11px] text-white/50 hover:text-white"
+              onClick={onClearSelection}
+            >
+              Clear
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Create form */}
       {createOpen && (
         <form
@@ -626,6 +805,24 @@ function ListsView({
               placeholder="Description (optional)"
               className="h-9 bg-white/[0.04] border-white/[0.1] text-[13px] text-white placeholder:text-white/30"
             />
+            <Select
+              value={newFolderId ?? "__none__"}
+              onValueChange={(v) => onNewFolderIdChange(v === "__none__" ? null : v)}
+            >
+              <SelectTrigger className="w-full h-9 bg-white/[0.04] border-white/[0.1] text-[13px] text-white">
+                <SelectValue placeholder="Unfiled" />
+              </SelectTrigger>
+              <SelectContent className="bg-[#111114] border-white/[0.08]" position="popper">
+                <SelectItem value="__none__">
+                  <span className="text-white/40 text-[13px]">Unfiled</span>
+                </SelectItem>
+                {folders.map((f) => (
+                  <SelectItem key={f.id} value={f.id}>
+                    {f.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex items-center gap-2 justify-end">
             <Button type="button" variant="ghost" size="sm" className="text-white/50 hover:text-white" onClick={onCreateCancel}>
@@ -663,10 +860,12 @@ function ListsView({
             <ListRow
               key={ll.id}
               ll={ll}
+              folderName={ll.folder_id ? folderById.get(ll.folder_id) : undefined}
               isRenaming={renamingId === ll.id}
               renameValue={renameValue}
               renameDescValue={renameDescValue}
               isDeleting={deletingId === ll.id}
+              isSelected={selectedIds.has(ll.id)}
               onRenameValueChange={onRenameValueChange}
               onRenameDescValueChange={onRenameDescValueChange}
               onCommitRename={onCommitRename}
@@ -676,6 +875,8 @@ function ListsView({
               onConfirmDelete={onConfirmDelete}
               onCancelDelete={onCancelDelete}
               onViewDetail={onViewDetail}
+              onToggleSelected={onToggleSelected}
+              onStartMove={onStartMove}
             />
           ))}
         </div>
@@ -686,10 +887,12 @@ function ListsView({
 
 function ListRow({
   ll,
+  folderName,
   isRenaming,
   renameValue,
   renameDescValue,
   isDeleting,
+  isSelected,
   onRenameValueChange,
   onRenameDescValueChange,
   onCommitRename,
@@ -699,12 +902,16 @@ function ListRow({
   onConfirmDelete,
   onCancelDelete,
   onViewDetail,
+  onToggleSelected,
+  onStartMove,
 }: {
   ll: LeadList;
+  folderName?: string;
   isRenaming: boolean;
   renameValue: string;
   renameDescValue: string;
   isDeleting: boolean;
+  isSelected: boolean;
   onRenameValueChange: (v: string) => void;
   onRenameDescValueChange: (v: string) => void;
   onCommitRename: (id: string) => void;
@@ -714,6 +921,8 @@ function ListRow({
   onConfirmDelete: (id: string) => void;
   onCancelDelete: () => void;
   onViewDetail: (ll: LeadList) => void;
+  onToggleSelected: (id: string) => void;
+  onStartMove: (ll: LeadList) => void;
 }) {
   return (
     <div
@@ -721,9 +930,21 @@ function ListRow({
         "group flex items-center gap-3 rounded-[8px] px-3 py-2.5 border transition-colors",
         isDeleting
           ? "border-red-500/25 bg-red-500/5"
+          : isSelected
+          ? "border-violet-500/30 bg-violet-500/[0.06]"
           : "border-white/[0.05] bg-white/[0.015] hover:bg-white/[0.03] hover:border-white/[0.08]"
       )}
     >
+      {/* Bulk-select checkbox */}
+      {!isRenaming && !isDeleting && (
+        <input
+          type="checkbox"
+          checked={isSelected}
+          onChange={() => onToggleSelected(ll.id)}
+          className="w-3.5 h-3.5 rounded accent-violet-500 shrink-0"
+        />
+      )}
+
       {/* Icon */}
       <div className="h-8 w-8 shrink-0 rounded-[8px] bg-violet-500/10 border border-violet-500/20 flex items-center justify-center">
         <Users size={13} className="text-violet-600 dark:text-violet-300" />
@@ -777,6 +998,13 @@ function ListRow({
         )}
       </div>
 
+      {/* Folder badge */}
+      {!isRenaming && !isDeleting && (
+        <span className="shrink-0 hidden sm:inline-flex items-center h-5 px-2 rounded-full bg-white/[0.04] border border-white/[0.06] text-[10px] text-white/40">
+          {folderName ?? "Unfiled"}
+        </span>
+      )}
+
       {/* Lead count badge */}
       {!isRenaming && !isDeleting && (
         <span className="shrink-0 inline-flex items-center gap-1 h-5 px-2 rounded-full bg-white/[0.05] border border-white/[0.07] text-[10px] text-white/50">
@@ -819,6 +1047,10 @@ function ListRow({
             <DropdownMenuItem onSelect={() => onStartRename(ll)}>
               <Edit2 size={12} />
               Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onStartMove(ll)}>
+              <FolderIcon size={12} />
+              Move to folder…
             </DropdownMenuItem>
             <DropdownMenuSeparator className="bg-white/[0.06]" />
             <DropdownMenuItem

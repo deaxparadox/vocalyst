@@ -154,6 +154,7 @@ class PlaybookObjectionInput(BaseModel):
 class CreatePlaybookInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    folder_id: uuid.UUID | None = None
     framework: PlaybookFramework = "BANT"
     persona_name: str = Field(default="outbound_sdr", max_length=64)
     agent_name: str | None = Field(default=None, min_length=2, max_length=50)
@@ -223,6 +224,7 @@ class GeneratePlaybookInput(BaseModel):
 class UpdatePlaybookInput(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    folder_id: uuid.UUID | None = None
     framework: PlaybookFramework | None = None
     persona_name: str | None = Field(default=None, max_length=64)
     agent_name: str | None = Field(default=None, min_length=2, max_length=50)
@@ -270,6 +272,7 @@ class PlaybookSummary(BaseModel):
     id: uuid.UUID
     name: str
     description: str | None
+    folder_id: uuid.UUID | None = None
     status: PlaybookStatus
     framework: PlaybookFramework
     persona_name: str
@@ -286,6 +289,7 @@ class PlaybookDetail(BaseModel):
     organization_id: uuid.UUID
     name: str
     description: str | None
+    folder_id: uuid.UUID | None = None
     status: PlaybookStatus
     framework: PlaybookFramework
     persona_name: str

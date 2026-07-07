@@ -86,6 +86,15 @@ class Playbook(BaseModel):
         nullable=True,
     )
 
+    # Folders are exclusive (a playbook belongs to at most one), flat, and
+    # optional — NULL means "Unfiled". See docs/specs/
+    # lead-list-campaign-folders-spec.md.
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("folders.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str | None] = mapped_column(
         String(500), nullable=True

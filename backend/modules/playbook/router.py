@@ -50,11 +50,14 @@ def list_playbooks(
     db: Session = Depends(get_db),
     tenant=Depends(get_current_tenant),
 ):
+    from modules.folders.service import FolderService
+
     org = _org_id(tenant)
     seed_defaults_for_org(db, organization_id=org, created_by=_user_id(tenant))
     db.commit()
+    visible = FolderService.resolve_visible_folder_ids(db, tenant)
     playbooks = PlaybookService.list_playbooks(
-        db, org, active_only=active_only
+        db, org, active_only=active_only, visible_folder_ids=visible
     )
     return PlaybookListResponse(playbooks=playbooks)
 

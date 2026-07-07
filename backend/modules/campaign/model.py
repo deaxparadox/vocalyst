@@ -66,6 +66,15 @@ class Campaign(BaseModel):
         index=True,
     )
 
+    # Folders are exclusive (a campaign belongs to at most one), flat, and
+    # optional — NULL means "Unfiled". See docs/specs/
+    # lead-list-campaign-folders-spec.md.
+    folder_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("folders.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     # When the campaign should begin dialing. Null == start immediately on
     # activation. Stored in UTC; ``timezone`` carries the caller's IANA zone
     # so the UI can render the local wall-clock time back.

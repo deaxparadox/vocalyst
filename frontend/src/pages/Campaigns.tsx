@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarClock,
   CheckCircle2,
+  FolderIcon,
   GitBranch,
   Loader2,
   Megaphone,
@@ -22,15 +23,19 @@ import AppLayout from "@/components/layout/AppLayout";
 import CreateCampaignDialog from "@/components/campaign/CreateCampaignDialog";
 import CampaignWizardDialog from "@/components/campaigns/wizard/CampaignWizardDialog";
 import VoicemailDialog from "@/components/campaign/VoicemailDialog";
+import MoveToFolderDialog from "@/components/folders/MoveToFolderDialog";
 import { Button } from "@/components/ui/button";
 import {
   activateCampaign,
   deleteCampaign,
   listCampaigns,
+  moveCampaignToFolder,
   pauseCampaign,
 } from "@/services/campaign";
+import { listFolders } from "@/services/folders";
 import { useMe, canUseCampaigns } from "@/store/me";
 import type { CampaignOut } from "@/types/campaign";
+import type { Folder } from "@/types/folder";
 
 const STATUS_STYLES: Record<string, string> = {
   draft: "bg-amber-500/10 text-amber-300 border-amber-500/20",
@@ -51,6 +56,10 @@ export default function Campaigns() {
   const [wizardOpen, setWizardOpen] = useState(false);
   const [voicemailFor, setVoicemailFor] = useState<CampaignOut | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [movingCampaign, setMovingCampaign] = useState<CampaignOut | null>(null);
+  const [bulkMoveOpen, setBulkMoveOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -68,7 +77,45 @@ export default function Campaigns() {
 
   useEffect(() => {
     void refresh();
+    listFolders().then(setFolders).catch(() => setFolders([]));
   }, [refresh]);
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function handleMoveOne(folderId: string | null) {
+    if (!movingCampaign) return;
+    try {
+      await moveCampaignToFolder(movingCampaign.id, folderId);
+      toast.success(`"${movingCampaign.name}" moved`);
+      setMovingCampaign(null);
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to move campaign");
+      throw err;
+    }
+  }
+
+  async function handleMoveBulk(folderId: string | null) {
+    const ids = [...selectedIds];
+    if (ids.length === 0) return;
+    try {
+      await Promise.all(ids.map((id) => moveCampaignToFolder(id, folderId)));
+      toast.success(`${ids.length} campaign${ids.length === 1 ? "" : "s"} moved`);
+      setBulkMoveOpen(false);
+      setSelectedIds(new Set());
+      await refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to move some campaigns");
+      throw err;
+    }
+  }
 
   async function handleDelete(id: string) {
     setBusyId(id);
@@ -145,6 +192,32 @@ export default function Campaigns() {
           )}
         </div>
 
+        {canCreate && selectedIds.size > 0 && (
+          <div className="flex items-center justify-between rounded-[10px] border border-violet-500/25 bg-violet-500/10 px-3.5 py-2.5">
+            <span className="text-[12px] text-white/75">
+              {selectedIds.size} selected
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                className="h-7 px-2.5 text-[11px] bg-violet-600 hover:bg-violet-500 text-white"
+                onClick={() => setBulkMoveOpen(true)}
+              >
+                <FolderIcon size={11} />
+                Move to folder…
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2.5 text-[11px] text-white/50 hover:text-white"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </Button>
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="flex items-center justify-center py-20 text-white/45">
             <Loader2 size={18} className="animate-spin mr-2" />
@@ -157,11 +230,15 @@ export default function Campaigns() {
             campaigns={campaigns}
             canCreate={canCreate}
             busyId={busyId}
+            folders={folders}
+            selectedIds={selectedIds}
             onEdit={setEditing}
             onDelete={handleDelete}
             onLaunch={handleLaunch}
             onPause={handlePause}
             onVoicemail={setVoicemailFor}
+            onToggleSelected={toggleSelected}
+            onMove={setMovingCampaign}
           />
         )}
       </div>
@@ -197,6 +274,25 @@ export default function Campaigns() {
           onSaved={refresh}
         />
       )}
+
+      {movingCampaign && (
+        <MoveToFolderDialog
+          open={Boolean(movingCampaign)}
+          onOpenChange={(o) => { if (!o) setMovingCampaign(null); }}
+          folders={folders}
+          title={`Move "${movingCampaign.name}"`}
+          initialFolderId={movingCampaign.folder_id ?? null}
+          onConfirm={handleMoveOne}
+        />
+      )}
+
+      <MoveToFolderDialog
+        open={bulkMoveOpen}
+        onOpenChange={setBulkMoveOpen}
+        folders={folders}
+        title={`Move ${selectedIds.size} campaign${selectedIds.size === 1 ? "" : "s"}`}
+        onConfirm={handleMoveBulk}
+      />
     </AppLayout>
   );
 }
@@ -230,21 +326,30 @@ function CampaignsList({
   campaigns,
   canCreate,
   busyId,
+  folders,
+  selectedIds,
   onEdit,
   onDelete,
   onLaunch,
   onPause,
   onVoicemail,
+  onToggleSelected,
+  onMove,
 }: {
   campaigns: CampaignOut[];
   canCreate: boolean;
   busyId: string | null;
+  folders: Folder[];
+  selectedIds: Set<string>;
   onEdit: (c: CampaignOut) => void;
   onDelete: (id: string) => void;
   onLaunch: (c: CampaignOut) => void;
   onPause: (c: CampaignOut) => void;
   onVoicemail: (c: CampaignOut) => void;
+  onToggleSelected: (id: string) => void;
+  onMove: (c: CampaignOut) => void;
 }) {
+  const folderById = new Map(folders.map((f) => [f.id, f.name]));
   return (
     <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
       {campaigns.map((c) => (
@@ -253,11 +358,15 @@ function CampaignsList({
           campaign={c}
           canCreate={canCreate}
           busy={busyId === c.id}
+          folderName={c.folder_id ? folderById.get(c.folder_id) : undefined}
+          isSelected={selectedIds.has(c.id)}
           onEdit={onEdit}
           onDelete={onDelete}
           onLaunch={onLaunch}
           onPause={onPause}
           onVoicemail={onVoicemail}
+          onToggleSelected={onToggleSelected}
+          onMove={onMove}
         />
       ))}
     </section>
@@ -268,20 +377,28 @@ function CampaignCard({
   campaign,
   canCreate,
   busy,
+  folderName,
+  isSelected,
   onEdit,
   onDelete,
   onLaunch,
   onPause,
   onVoicemail,
+  onToggleSelected,
+  onMove,
 }: {
   campaign: CampaignOut;
   canCreate: boolean;
   busy: boolean;
+  folderName?: string;
+  isSelected: boolean;
   onEdit: (c: CampaignOut) => void;
   onDelete: (id: string) => void;
   onLaunch: (c: CampaignOut) => void;
   onPause: (c: CampaignOut) => void;
   onVoicemail: (c: CampaignOut) => void;
+  onToggleSelected: (id: string) => void;
+  onMove: (c: CampaignOut) => void;
 }) {
   const navigate = useNavigate();
   const scheduleLabel = useMemo(() => {
@@ -307,14 +424,30 @@ function CampaignCard({
     canCreate && campaign.status === "active";
 
   return (
-    <div className="rounded-[12px] border border-white/[0.07] bg-white/[0.02] p-4 hover:bg-white/[0.03] transition-colors flex flex-col">
+    <div
+      className={`rounded-[12px] border p-4 transition-colors flex flex-col ${
+        isSelected
+          ? "border-violet-500/30 bg-violet-500/[0.06]"
+          : "border-white/[0.07] bg-white/[0.02] hover:bg-white/[0.03]"
+      }`}
+    >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[14px] text-white font-medium truncate">
-            {campaign.name || "Untitled campaign"}
-          </div>
-          <div className="text-[11px] text-white/40 mt-0.5">
-            Created {created}
+        <div className="min-w-0 flex items-start gap-2.5">
+          {canCreate && (
+            <input
+              type="checkbox"
+              checked={isSelected}
+              onChange={() => onToggleSelected(campaign.id)}
+              className="w-3.5 h-3.5 mt-1 rounded accent-violet-500 shrink-0"
+            />
+          )}
+          <div className="min-w-0">
+            <div className="text-[14px] text-white font-medium truncate">
+              {campaign.name || "Untitled campaign"}
+            </div>
+            <div className="text-[11px] text-white/40 mt-0.5">
+              Created {created}
+            </div>
           </div>
         </div>
         <span
@@ -341,6 +474,9 @@ function CampaignCard({
         <CardLine icon={<CalendarClock size={11} />}>{scheduleLabel}</CardLine>
         <CardLine icon={<Voicemail size={11} />}>
           <VoicemailSummary vm={campaign.voicemail_config} />
+        </CardLine>
+        <CardLine icon={<FolderIcon size={11} />}>
+          {folderName ?? "Unfiled"}
         </CardLine>
       </div>
 
@@ -375,6 +511,16 @@ function CampaignCard({
           >
             <Voicemail size={11} />
             Voicemail
+          </Button>
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={() => onMove(campaign)}
+            className="text-white/55 hover:text-white px-2 h-7 text-[11px]"
+          >
+            <FolderIcon size={11} />
+            Move
           </Button>
           {canLaunch && (
             <Button

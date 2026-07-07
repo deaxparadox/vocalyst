@@ -13,6 +13,7 @@ import Leads from "@/pages/Leads";
 import Analytics from "@/pages/Analytics";
 import Transcripts from "@/pages/Transcripts";
 import Playbooks from "@/pages/Playbooks";
+import Folders from "@/pages/Folders";
 import AmdDiagnostics from "@/pages/AmdDiagnostics";
 import Settings from "@/pages/Settings";
 import Documentation from "@/pages/Documentation";
@@ -128,6 +129,24 @@ export const router =
       element: (
         <ProtectedRoute>
           <Playbooks />
+        </ProtectedRoute>
+      ),
+    },
+
+    {
+      path: "/folders",
+      element: (
+        <ProtectedRoute>
+          <Folders />
+        </ProtectedRoute>
+      ),
+    },
+
+    {
+      path: "/folders/:folderId",
+      element: (
+        <ProtectedRoute>
+          <Folders />
         </ProtectedRoute>
       ),
     },

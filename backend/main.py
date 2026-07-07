@@ -37,6 +37,7 @@ from modules.email_accounts.microsoft_router import auth_router as microsoft_ema
 from modules.organization_email.router import router as organization_email_router
 from modules.email_routing.router import router as email_routing_router
 from modules.knowledge.router import router as knowledge_router
+from modules.folders.router import router as folders_router
 
 
 @asynccontextmanager
@@ -180,6 +181,7 @@ for r in (
     organization_email_router,
     email_routing_router,
     knowledge_router,
+    folders_router,
 ):
     app.include_router(r, prefix=settings.API_PREFIX)
 

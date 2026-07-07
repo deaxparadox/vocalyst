@@ -9,6 +9,7 @@ import {
   BarChart3,
   FileText,
   Mic,
+  FolderIcon,
   Settings as SettingsIcon,
   X,
 } from "lucide-react";
@@ -25,6 +26,7 @@ type Item = {
 
 const PRIMARY: Item[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/folders", label: "Folders", icon: FolderIcon },
   { to: "/campaigns", label: "Campaigns", icon: Megaphone },
   { to: "/playbooks", label: "Playbooks", icon: BookOpen },
   { to: "/leads", label: "Leads", icon: Users },

@@ -20,6 +20,7 @@ export type PlaybookSummary = {
   id: string;
   name: string;
   description: string | null;
+  folder_id?: string | null;
   status: PlaybookStatus;
   framework: PlaybookFramework;
   persona_name: string;
@@ -59,6 +60,7 @@ export type PlaybookDetail = {
   organization_id: string;
   name: string;
   description: string | null;
+  folder_id?: string | null;
   status: PlaybookStatus;
   framework: PlaybookFramework;
   persona_name: string;
@@ -89,6 +91,7 @@ export type PlaybookDetail = {
 export type CreatePlaybookInput = {
   name: string;
   description?: string;
+  folder_id?: string | null;
   framework?: PlaybookFramework;
   persona_name?: string;
   agent_name?: string | null;
@@ -115,6 +118,7 @@ export type CreatePlaybookInput = {
 export type UpdatePlaybookInput = {
   name?: string;
   description?: string | null;
+  folder_id?: string | null;
   framework?: PlaybookFramework;
   persona_name?: string;
   agent_name?: string | null;

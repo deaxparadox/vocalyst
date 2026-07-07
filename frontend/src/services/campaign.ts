@@ -55,6 +55,7 @@ function toApiPayload(input: CampaignDraft) {
     name: input.name.trim(),
     playbook_id: input.playbook_id,
     lead_list_id: input.lead_list_id,
+    folder_id: input.folder_id ?? null,
     email_account_id: input.email_account_id ?? null,
     schedule: {
       start_immediately: input.schedule.start_immediately,
@@ -110,6 +111,22 @@ export async function updateCampaign(
 
 export async function deleteCampaign(id: string): Promise<void> {
   await api.delete(`/campaigns/${id}`);
+}
+
+/**
+ * Move a campaign to a folder (or back to Unfiled with `null`) without
+ * needing a full `CampaignDraft` — same `PATCH /campaigns/{id}` endpoint as
+ * `updateCampaign`, just a minimal body so callers (move/bulk-move actions)
+ * don't have to reconstruct the whole draft to touch one field.
+ */
+export async function moveCampaignToFolder(
+  id: string,
+  folderId: string | null
+): Promise<CampaignOut> {
+  const res = await api.patch<CampaignOut>(`/campaigns/${id}`, {
+    folder_id: folderId,
+  });
+  return res.data;
 }
 
 export async function getSchedulerStatus(): Promise<SchedulerStatus> {
@@ -250,6 +267,7 @@ export function campaignToDraft(c: CampaignOut): CampaignDraft {
     name: c.name,
     playbook_id: c.playbook_id,
     lead_list_id: c.lead_list_id,
+    folder_id: c.folder_id ?? null,
     email_account_id: c.email_account_id ?? null,
     schedule: {
       date: sched.date,

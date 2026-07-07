@@ -6,6 +6,9 @@ export interface WizardDraft {
   timezone: string;
   email_account_id: string | null;
 
+  // Step 1 (folder is set alongside name/timezone, not a dedicated step)
+  folder_id: string | null;
+
   // Step 2
   lead_list_id: string | null;
   lead_list_name: string | null;
@@ -34,6 +37,7 @@ export function defaultDraft(): WizardDraft {
     name: "",
     timezone: tz,
     email_account_id: null,
+    folder_id: null,
     lead_list_id: null,
     lead_list_name: null,
     lead_count: null,

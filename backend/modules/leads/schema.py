@@ -44,6 +44,7 @@ def _validate_phone(v: str) -> str:
 class LeadListOut(BaseModel):
     id: uuid.UUID
     organization_id: uuid.UUID
+    folder_id: uuid.UUID | None = None
     name: str
     description: str | None = None
     lead_count: int = 0
@@ -60,11 +61,13 @@ class LeadListResponse(BaseModel):
 class CreateLeadListInput(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    folder_id: uuid.UUID | None = None
 
 
 class UpdateLeadListInput(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = Field(default=None, max_length=500)
+    folder_id: uuid.UUID | None = None
 
 
 # ---------------------------------------------------------------------------

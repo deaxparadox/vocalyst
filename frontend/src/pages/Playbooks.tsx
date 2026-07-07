@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   Building2,
@@ -37,6 +38,8 @@ import {
   type PlaybookSummary,
   type UpdatePlaybookInput,
 } from "@/services/playbook";
+import { listFolders } from "@/services/folders";
+import type { Folder } from "@/types/folder";
 import { listPersonas, type Persona } from "@/services/ai";
 import PlaybookFieldEditor from "@/components/playbooks/PlaybookFieldEditor";
 import ObjectionHandling from "@/components/playbooks/ObjectionHandling";
@@ -99,6 +102,7 @@ function buildUpdatePayload(detail: PlaybookDetail): UpdatePlaybookInput {
   return {
     name: detail.name,
     description: detail.description,
+    folder_id: detail.folder_id ?? null,
     framework: detail.framework,
     persona_name: detail.persona_name,
     agent_name: detail.agent_name,
@@ -145,10 +149,15 @@ export default function Playbooks() {
   const me = useMe((s) => s.data);
   const canEdit = canManageMembers(me?.role);
 
+  // A folder's detail view (or any other deep link) can open a specific
+  // playbook directly via ?id=... — falls back to the usual "first in the
+  // list" default in loadList() when absent.
+  const [searchParams] = useSearchParams();
   const [playbooks, setPlaybooks] = useState<PlaybookSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get("id"));
   const [detail, setDetail] = useState<PlaybookDetail | null>(null);
   const [personas, setPersonas] = useState<Persona[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -229,6 +238,7 @@ export default function Playbooks() {
   useEffect(() => {
     loadList();
     listPersonas().then(setPersonas).catch(() => {});
+    listFolders().then(setFolders).catch(() => setFolders([]));
   }, []);
 
   useEffect(() => {
@@ -565,6 +575,24 @@ export default function Playbooks() {
                     />
                   </div>
                   <div className="flex items-center gap-1.5 pt-1">
+                    <select
+                      value={detail.folder_id ?? "__none__"}
+                      disabled={!canEdit}
+                      onChange={(e) =>
+                        setDetail({
+                          ...detail,
+                          folder_id: e.target.value === "__none__" ? null : e.target.value,
+                        })
+                      }
+                      className="h-6 bg-white/[0.04] border border-white/[0.09] rounded-full px-2 text-[10px] text-white/60"
+                    >
+                      <option value="__none__">Unfiled</option>
+                      {folders.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
                     <span
                       title={STATUS_META[detail.status].description}
                       className={`text-[10px] rounded-full border px-2 py-0.5 ${

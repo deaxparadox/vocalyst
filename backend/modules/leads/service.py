@@ -53,9 +53,14 @@ class LeadsService:
 
     @staticmethod
     def list_lead_lists(
-        db: Session, organization_id: uuid.UUID
+        db: Session,
+        organization_id: uuid.UUID,
+        *,
+        visible_folder_ids: set[uuid.UUID] | None = None,
     ) -> list[LeadList]:
-        return LeadListRepository.list_by_org(db, organization_id)
+        return LeadListRepository.list_by_org(
+            db, organization_id, visible_folder_ids=visible_folder_ids
+        )
 
     @staticmethod
     def get_lead_list(
@@ -81,10 +86,17 @@ class LeadsService:
                 409, "A lead list with that name already exists"
             )
 
+        if data.folder_id is not None:
+            from modules.folders.repository import FolderRepository
+
+            if FolderRepository.get(db, organization_id, data.folder_id) is None:
+                raise HTTPException(404, "Folder not found")
+
         ll = LeadList(
             organization_id=organization_id,
             name=data.name.strip(),
             description=data.description,
+            folder_id=data.folder_id,
         )
         try:
             LeadListRepository.create(db, ll)
@@ -125,12 +137,21 @@ class LeadsService:
                     409, "A lead list with that name already exists"
                 )
 
+        set_folder_id = "folder_id" in data.model_fields_set
+        if set_folder_id and data.folder_id is not None:
+            from modules.folders.repository import FolderRepository
+
+            if FolderRepository.get(db, organization_id, data.folder_id) is None:
+                raise HTTPException(404, "Folder not found")
+
         try:
             LeadListRepository.update(
                 db,
                 ll,
                 name=data.name,
                 description=data.description,
+                set_folder_id=set_folder_id,
+                folder_id=data.folder_id,
             )
             db.commit()
         except IntegrityError:
