@@ -198,6 +198,7 @@ class AIService:
         organization_id: uuid.UUID | None = None,
         created_by: uuid.UUID | None = None,
         extra_context: dict | None = None,
+        campaign_id: uuid.UUID | None = None,
     ) -> CallMemorySnapshot:
         """Initialise (or resume) a call: write Redis meta + the DB row."""
 
@@ -294,6 +295,7 @@ class AIService:
             extra=extra_context,
             playbook_id=playbook_runtime.playbook_id if playbook_runtime else playbook_id,
             playbook_version=playbook_runtime.version if playbook_runtime else None,
+            campaign_id=campaign_id,
         )
 
         snapshot = await self._memory.snapshot(call_id, framework=fw)
@@ -413,6 +415,7 @@ class AIService:
         extra: dict | None,
         playbook_id: uuid.UUID | None = None,
         playbook_version: int | None = None,
+        campaign_id: uuid.UUID | None = None,
     ) -> None:
         with _db_scope() as db:
             AICallRepository.upsert_active(
@@ -425,6 +428,7 @@ class AIService:
                 extra=extra,
                 playbook_id=playbook_id,
                 playbook_version=playbook_version,
+                campaign_id=campaign_id,
             )
 
 

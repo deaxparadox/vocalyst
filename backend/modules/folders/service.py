@@ -30,6 +30,7 @@ from modules.folders.schema import (
     FolderItemSummary,
     FolderMemberOut,
     FolderOut,
+    FolderTranscriptSummary,
     UpdateFolderInput,
 )
 
@@ -65,7 +66,7 @@ class FolderService:
         )
         out: list[FolderOut] = []
         for f in folders:
-            ll, camp, pb = counts.get(f.id, (0, 0, 0))
+            ll, camp, pb, tx = counts.get(f.id, (0, 0, 0, 0))
             out.append(
                 FolderOut(
                     id=f.id,
@@ -75,6 +76,7 @@ class FolderService:
                     lead_list_count=ll,
                     campaign_count=camp,
                     playbook_count=pb,
+                    transcript_count=tx,
                     created_at=f.created_at,
                     updated_at=f.updated_at,
                 )
@@ -162,13 +164,17 @@ class FolderService:
         if folder is None:
             raise HTTPException(404, "Folder not found")
 
-        ll, camp, pb = FolderContentsRepository.counts_by_folder(
+        ll, camp, pb, _tx = FolderContentsRepository.counts_by_folder(
             db, [folder.id]
-        ).get(folder.id, (0, 0, 0))
+        ).get(folder.id, (0, 0, 0, 0))
 
         # Contents are un-filed, never deleted: the folder_id columns on
         # lead_lists/campaigns/playbooks are ondelete=SET NULL, so the DB
-        # itself nulls them out the moment this row is deleted.
+        # itself nulls them out the moment this row is deleted. Transcripts
+        # need no equivalent write at all — their folder is only ever
+        # resolved live through campaigns.folder_id, so once the campaigns
+        # above are un-filed, transcripts stop resolving to this folder on
+        # their own with no ai_calls row touched.
         FolderRepository.delete(db, folder)
         db.commit()
 
@@ -181,7 +187,7 @@ class FolderService:
         db: Session, organization_id: uuid.UUID, folder_id: uuid.UUID
     ) -> FolderContentsResponse:
         folder = FolderService.get_folder(db, organization_id, folder_id)
-        lead_lists, campaigns, playbooks = FolderContentsRepository.contents(
+        lead_lists, campaigns, playbooks, calls = FolderContentsRepository.contents(
             db, organization_id, folder_id
         )
         return FolderContentsResponse(
@@ -193,6 +199,7 @@ class FolderService:
                 lead_list_count=len(lead_lists),
                 campaign_count=len(campaigns),
                 playbook_count=len(playbooks),
+                transcript_count=len(calls),
                 created_at=folder.created_at,
                 updated_at=folder.updated_at,
             ),
@@ -204,6 +211,15 @@ class FolderService:
             ],
             playbooks=[
                 FolderItemSummary(id=x.id, name=x.name) for x in playbooks
+            ],
+            transcripts=[
+                FolderTranscriptSummary(
+                    call_id=c.call_id,
+                    lead_name=None,
+                    campaign_id=c.campaign_id,
+                    created_at=c.created_at,
+                )
+                for c in calls
             ],
         )
 

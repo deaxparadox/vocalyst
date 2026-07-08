@@ -146,8 +146,9 @@ class FolderContentsRepository:
     @staticmethod
     def counts_by_folder(
         db: Session, folder_ids: list[uuid.UUID]
-    ) -> dict[uuid.UUID, tuple[int, int, int]]:
-        """Returns {folder_id: (lead_list_count, campaign_count, playbook_count)}."""
+    ) -> dict[uuid.UUID, tuple[int, int, int, int]]:
+        """Returns {folder_id: (lead_list_count, campaign_count, playbook_count, transcript_count)}."""
+        from modules.ai.model import AICall
         from modules.campaign.model import Campaign
         from modules.leads.model import LeadList
         from modules.playbook.model import Playbook
@@ -156,7 +157,7 @@ class FolderContentsRepository:
             return {}
 
         counts: dict[uuid.UUID, list[int]] = {
-            fid: [0, 0, 0] for fid in folder_ids
+            fid: [0, 0, 0, 0] for fid in folder_ids
         }
         for idx, model in enumerate((LeadList, Campaign, Playbook)):
             rows = db.execute(
@@ -167,13 +168,26 @@ class FolderContentsRepository:
             for folder_id, cnt in rows:
                 counts[folder_id][idx] = cnt
 
+        # Transcripts (``AICall`` rows) have no ``folder_id`` of their own —
+        # they're only reachable via the campaign that placed them, so this
+        # is the one count that requires a join rather than a plain filter.
+        transcript_rows = db.execute(
+            select(Campaign.folder_id, func.count(AICall.id))
+            .join(AICall, AICall.campaign_id == Campaign.id)
+            .where(Campaign.folder_id.in_(folder_ids))
+            .group_by(Campaign.folder_id)
+        ).all()
+        for folder_id, cnt in transcript_rows:
+            counts[folder_id][3] = cnt
+
         return {fid: tuple(v) for fid, v in counts.items()}
 
     @staticmethod
     def contents(
         db: Session, organization_id: uuid.UUID, folder_id: uuid.UUID
-    ) -> tuple[list, list, list]:
-        """Returns (lead_lists, campaigns, playbooks) filed in this folder."""
+    ) -> tuple[list, list, list, list]:
+        """Returns (lead_lists, campaigns, playbooks, transcripts) filed in this folder."""
+        from modules.ai.model import AICall
         from modules.campaign.model import Campaign
         from modules.leads.model import LeadList
         from modules.playbook.model import Playbook
@@ -202,4 +216,23 @@ class FolderContentsRepository:
                 )
             ).scalars()
         )
-        return lead_lists, campaigns, playbooks
+        # Transcripts belong to this folder via their campaign, not a direct
+        # folder_id — resolve through the campaign ids already fetched above
+        # rather than a subquery, and re-check organization_id independently
+        # on AICall (belt-and-suspenders tenant isolation, matching the
+        # pattern used for lead_lists/campaigns/playbooks above) rather than
+        # trusting the campaign_id join alone.
+        campaign_ids = [c.id for c in campaigns]
+        calls = (
+            list(
+                db.execute(
+                    select(AICall).where(
+                        AICall.organization_id == organization_id,
+                        AICall.campaign_id.in_(campaign_ids),
+                    )
+                ).scalars()
+            )
+            if campaign_ids
+            else []
+        )
+        return lead_lists, campaigns, playbooks, calls

@@ -181,6 +181,8 @@ class CallListEntry(BaseModel):
     duration_ms: int | None = None
     lead_id: str | None = None
     lead_name: str | None = None
+    campaign_id: str | None = None
+    campaign_name: str | None = None
 
 
 class CallListResponse(BaseModel):

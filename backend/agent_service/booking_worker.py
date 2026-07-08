@@ -300,12 +300,14 @@ async def entrypoint(ctx: JobContext) -> None:
     # embedded path does this in AIService.start_call; the worker must too).
     # TEST_PLAYBOOK_ID lets `console` mode simulate a dispatched playbook locally.
     playbook_id = meta.get("playbook_id") or os.environ.get("TEST_PLAYBOOK_ID")
+    campaign_id = meta.get("campaign_id")
     try:
         await userdata.ai_service.start_call(
             call_id=userdata.call_id,
             persona=meta.get("persona"),
             framework=meta.get("framework"),
             playbook_id=uuid.UUID(playbook_id) if playbook_id else None,
+            campaign_id=uuid.UUID(campaign_id) if campaign_id else None,
             organization_id=userdata.organization_id,
             extra_context=meta,
         )

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
+  FileText,
   FolderIcon,
   Loader2,
   Megaphone,
@@ -229,6 +230,9 @@ function FolderListView({
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <BookOpen size={10} /> {f.playbook_count}
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <FileText size={10} /> {f.transcript_count}
                 </span>
               </div>
             </button>
@@ -462,7 +466,7 @@ function FolderDetail({
           Loading…
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <ContentSection
             icon={<Users size={13} />}
             title="Lead lists"
@@ -485,6 +489,16 @@ function FolderDetail({
             items={contents?.playbooks ?? []}
             emptyLabel="No playbooks in this folder yet"
             onItemClick={(id) => navigate(`/playbooks?id=${id}`)}
+          />
+          <ContentSection
+            icon={<FileText size={13} />}
+            title="Transcripts"
+            items={(contents?.transcripts ?? []).map((t) => ({
+              id: t.call_id,
+              name: t.lead_name || t.call_id,
+            }))}
+            emptyLabel="No transcripts for this folder's campaigns yet"
+            onItemClick={(callId) => navigate(`/transcripts?call_id=${callId}`)}
           />
         </div>
       )}

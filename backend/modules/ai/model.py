@@ -52,6 +52,16 @@ class AICall(BaseModel):
         index=True,
     )
 
+    # Campaign that placed this call, when it was campaign-dialed (NULL for
+    # ad-hoc /ai/converse conversations). Used to resolve which client
+    # folder a call's transcript belongs to via campaigns.folder_id — see
+    # docs/specs/client-transcript-folders-spec.md.
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("campaigns.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     persona: Mapped[str | None] = mapped_column(String(64), nullable=True)
     framework: Mapped[str | None] = mapped_column(String(16), nullable=True)
     playbook_id: Mapped[uuid.UUID | None] = mapped_column(

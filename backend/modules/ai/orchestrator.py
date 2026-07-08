@@ -234,6 +234,7 @@ class ConversationOrchestrator:
         persona: str | None = None,
         framework: QualificationFramework | str | None = None,
         playbook_id: uuid.UUID | None = None,
+        campaign_id: uuid.UUID | None = None,
         extra_context: dict | None = None,
         organization_id: uuid.UUID | None = None,
         created_by: uuid.UUID | None = None,
@@ -257,6 +258,7 @@ class ConversationOrchestrator:
         self._persona = persona
         self._framework = framework
         self._playbook_id = playbook_id
+        self._campaign_id = campaign_id
         self._extra_context = extra_context or {}
         self._organization_id = organization_id
         self._created_by = created_by
@@ -537,6 +539,7 @@ class ConversationOrchestrator:
                 persona=self._persona,
                 framework=self._framework,
                 playbook_id=self._playbook_id,
+                campaign_id=self._campaign_id,
                 organization_id=self._organization_id,
                 created_by=self._created_by,
                 extra_context=self._extra_context,

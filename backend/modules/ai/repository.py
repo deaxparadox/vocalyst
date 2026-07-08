@@ -32,6 +32,7 @@ class AICallRepository:
         extra: dict[str, Any] | None = None,
         playbook_id: uuid.UUID | None = None,
         playbook_version: int | None = None,
+        campaign_id: uuid.UUID | None = None,
     ) -> AICall:
         row = (
             db.query(AICall).filter(AICall.call_id == call_id).one_or_none()
@@ -45,6 +46,7 @@ class AICallRepository:
                 framework=framework,
                 playbook_id=playbook_id,
                 playbook_version=playbook_version,
+                campaign_id=campaign_id,
                 status="active",
                 extra=extra,
             )
@@ -57,6 +59,8 @@ class AICallRepository:
             row.playbook_id = playbook_id
         if playbook_version is not None:
             row.playbook_version = playbook_version
+        if campaign_id is not None:
+            row.campaign_id = campaign_id
         if extra is not None:
             merged = dict(row.extra or {})
             merged.update(extra)

@@ -165,6 +165,8 @@ export type CallListEntry = {
   duration_ms: number | null;
   lead_id: string | null;
   lead_name: string | null;
+  campaign_id: string | null;
+  campaign_name: string | null;
 };
 
 export async function listCalls(limit = 50): Promise<CallListEntry[]> {

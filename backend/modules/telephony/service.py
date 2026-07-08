@@ -418,6 +418,7 @@ class TelephonyService:
                     "playbook_id": (
                         str(effective_playbook_id) if effective_playbook_id else None
                     ),
+                    "campaign_id": str(campaign_id) if campaign_id else None,
                     "opening_line": effective_opening,
                 }
             )
@@ -441,6 +442,7 @@ class TelephonyService:
                 persona=effective_persona,
                 framework=effective_framework,
                 playbook_id=effective_playbook_id,
+                campaign_id=campaign_id,
                 opening_line=effective_opening,
                 voice_id=effective_voice_id,
                 voice_name=effective_voice_name,

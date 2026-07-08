@@ -421,6 +421,17 @@ async def list_calls(
             ).strip() or lead.email or str(lead.id)
             lead_names[lead.id] = display
 
+    # Bulk-fetch campaign names for calls placed by a campaign (NULL for
+    # ad-hoc /ai/converse conversations).
+    from modules.campaign.model import Campaign
+    campaign_ids = {r.campaign_id for r in rows if r.campaign_id}
+    campaign_names: dict[uuid.UUID, str] = {}
+    if campaign_ids:
+        for camp in (
+            db.query(Campaign).filter(Campaign.id.in_(list(campaign_ids))).all()
+        ):
+            campaign_names[camp.id] = camp.name
+
     entries: list[CallListEntry] = []
     for r in rows:
         summary = summaries.get(r.call_id)
@@ -466,6 +477,10 @@ async def list_calls(
                 duration_ms=duration_ms,
                 lead_id=str(r.lead_id) if r.lead_id else None,
                 lead_name=lead_names.get(r.lead_id) if r.lead_id else None,
+                campaign_id=str(r.campaign_id) if r.campaign_id else None,
+                campaign_name=campaign_names.get(r.campaign_id)
+                if r.campaign_id
+                else None,
             )
         )
     return CallListResponse(calls=entries)

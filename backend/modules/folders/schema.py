@@ -16,6 +16,7 @@ class FolderOut(BaseModel):
     lead_list_count: int = 0
     campaign_count: int = 0
     playbook_count: int = 0
+    transcript_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -61,11 +62,26 @@ class FolderItemSummary(BaseModel):
     name: str
 
 
+class FolderTranscriptSummary(BaseModel):
+    """A transcript filed under a folder via its campaign's ``campaign_id``.
+
+    Keyed by ``call_id`` (the string used everywhere transcripts are read
+    by, e.g. ``GET /ai/calls/{call_id}/transcript``), not a UUID ``id``
+    like the other content types — ``AICall`` has no separate display name.
+    """
+
+    call_id: str
+    lead_name: str | None = None
+    campaign_id: uuid.UUID | None = None
+    created_at: datetime
+
+
 class FolderContentsResponse(BaseModel):
     folder: FolderOut
     lead_lists: list[FolderItemSummary]
     campaigns: list[FolderItemSummary]
     playbooks: list[FolderItemSummary]
+    transcripts: list[FolderTranscriptSummary]
 
 
 class DeleteFolderResponse(BaseModel):

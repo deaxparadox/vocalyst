@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Clock,
   Copy,
@@ -82,11 +82,17 @@ const SENTIMENT_STYLES: Record<Sentiment, { label: string; className: string }> 
   };
 
 export default function Transcripts() {
+  // Supports deep-linking from a folder's Transcripts section
+  // (/transcripts?call_id=...) — falls back to the first loaded call below
+  // if unset or not found in the current (recency-windowed) list.
+  const [searchParams] = useSearchParams();
   const [query, setQuery] = useState("");
   const [calls, setCalls] = useState<CallListEntry[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => searchParams.get("call_id")
+  );
   // Telephony records keyed by LiveKit room name (== AI call_id). Used to
   // recover the original phone number + lead for the "Call Again" action,
   // since the AI call list doesn't carry the destination number.
@@ -247,6 +253,7 @@ export default function Transcripts() {
                         {c.playbook_name ?? c.persona ?? "—"} ·{" "}
                         {c.framework ?? "BANT"}
                         {c.playbook_version ? ` · v${c.playbook_version}` : ""}
+                        {c.campaign_name ? ` · ${c.campaign_name}` : ""}
                       </div>
                       <div className="flex items-center gap-3 mt-2 text-[11px] text-white/40">
                         <span className="inline-flex items-center gap-1">
@@ -439,6 +446,7 @@ function TranscriptDetail({
               {call.framework ?? "BANT"}
               {call.playbook_version ? ` · v${call.playbook_version}` : ""} ·{" "}
               {call.qualification_status ?? "in progress"}
+              {call.campaign_name ? ` · ${call.campaign_name}` : ""}
             </div>
             {call.lead_id && (
               <Link

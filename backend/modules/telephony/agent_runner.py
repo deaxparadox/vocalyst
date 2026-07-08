@@ -42,6 +42,7 @@ class CallAgentRunner:
     persona: str | None = None
     framework: str | None = None
     playbook_id: uuid.UUID | None = None
+    campaign_id: uuid.UUID | None = None
     opening_line: str | None = None
     # Per-playbook voice override (resolved at call-start). When unset the
     # orchestrator falls back to the global ELEVENLABS_VOICE_ID.
@@ -169,6 +170,7 @@ class CallAgentRunner:
             persona=self.persona,
             framework=self.framework,
             playbook_id=self.playbook_id,
+            campaign_id=self.campaign_id,
             extra_context=self.extra_context,
             organization_id=self.organization_id,
             created_by=self.created_by,
