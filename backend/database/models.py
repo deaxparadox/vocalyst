@@ -19,3 +19,4 @@ from modules.organization_email.model import (  # noqa: F401
     OrganizationEmailSettings,
 )
 from modules.knowledge.model import KnowledgeDocument, KnowledgeSource  # noqa: F401
+from modules.folders.model import Folder  # noqa: F401
