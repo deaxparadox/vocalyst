@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -10,7 +11,8 @@ import {
 } from "@/components/ui/select";
 import { WEEKDAYS, type Weekday } from "@/types/campaign";
 import type { WizardDraft } from "../types";
-import { COMMON_TIMEZONES } from "../types";
+import { COMMON_TIMEZONES, inferCampaignPlaybookId } from "../types";
+import CampaignVoicePicker from "@/components/campaigns/CampaignVoicePicker";
 
 interface Props {
   draft: WizardDraft;
@@ -23,6 +25,13 @@ function todayDate() {
 
 export default function ScheduleStep({ draft, onChange }: Props) {
   const { business_hours: bh } = draft;
+  // The wizard has no dedicated "pick a playbook" field — it's inferred
+  // from the CALL node added in the Workflow step, which by now (Step 4)
+  // has already run.
+  const playbookId = useMemo(
+    () => inferCampaignPlaybookId(draft.workflow_nodes),
+    [draft.workflow_nodes]
+  );
 
   function toggleDay(day: Weekday) {
     const days = bh.days.includes(day)
@@ -41,11 +50,31 @@ export default function ScheduleStep({ draft, onChange }: Props) {
       <div>
         <h2 className="text-base font-semibold text-white">Schedule</h2>
         <p className="text-[13px] text-white/40 mt-0.5">
-          Configure when the campaign starts and the business hours it operates in.
+          Choose the voice this campaign uses on calls, when it starts, and
+          the business hours it operates in.
         </p>
       </div>
 
       <div className="flex flex-col gap-5">
+        {/* Voice configuration — placed here rather than Step 1 because the
+            playbook is only known once the Workflow step's CALL node is
+            configured, so this is the earliest point the picker can show
+            the playbook's actual default voice instead of a placeholder. */}
+        <div className="flex flex-col gap-2">
+          <Label className="text-white/70 text-xs uppercase tracking-widest">
+            Voice configuration
+          </Label>
+          <CampaignVoicePicker
+            language={draft.language}
+            playbookId={playbookId}
+            value={draft}
+            onChange={onChange}
+          />
+          <p className="text-[11px] text-white/25">
+            Locked once the campaign leaves draft.
+          </p>
+        </div>
+
         {/* Start immediately toggle */}
         <div className="flex items-center justify-between">
           <div>

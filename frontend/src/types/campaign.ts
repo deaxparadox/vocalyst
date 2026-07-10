@@ -6,6 +6,49 @@ export type CampaignStatus =
   | "completed"
   | "archived";
 
+/**
+ * Campaign is the single source of truth for language across the whole
+ * execution pipeline (voice STT/TTS at runtime; email/LinkedIn content
+ * authoring). MVP allowlist — hard rejection of anything else, mirrors
+ * backend/modules/campaign/model.py::ALL_CAMPAIGN_LANGUAGES. Locked once the
+ * campaign leaves "draft". See docs/specs/multilingual-campaign-spec.md.
+ */
+export type CampaignLanguage = "en" | "fr" | "de" | "nl" | "es-MX" | "hi";
+
+export const DEFAULT_CAMPAIGN_LANGUAGE: CampaignLanguage = "en";
+
+export const CAMPAIGN_LANGUAGES: { value: CampaignLanguage; label: string }[] = [
+  { value: "en", label: "English" },
+  { value: "fr", label: "French" },
+  { value: "de", label: "German" },
+  { value: "nl", label: "Dutch" },
+  { value: "es-MX", label: "Spanish (Mexico)" },
+  { value: "hi", label: "Hindi" },
+];
+
+/**
+ * Optional voice override — NULL/unset fields mean "inherit the attached
+ * playbook's default voice." Same shape as Playbook's voice_* columns; see
+ * docs/specs/multilingual-campaign-spec.md §11.
+ */
+export type CampaignVoiceFields = {
+  voice_provider: string | null;
+  voice_id: string | null;
+  voice_name: string | null;
+  voice_gender: string | null;
+  voice_accent: string | null;
+};
+
+export function emptyCampaignVoice(): CampaignVoiceFields {
+  return {
+    voice_provider: null,
+    voice_id: null,
+    voice_name: null,
+    voice_gender: null,
+    voice_accent: null,
+  };
+}
+
 export type RetryConfig = {
   max_attempts: number;
   backoff_minutes: number;
@@ -47,6 +90,12 @@ export type Campaign = {
   id: string;
   name: string;
   status: CampaignStatus;
+  language?: CampaignLanguage | string;
+  voice_provider?: string | null;
+  voice_id?: string | null;
+  voice_name?: string | null;
+  voice_gender?: string | null;
+  voice_accent?: string | null;
   prompt_template?: string;
   playbook_id?: string | null;
   lead_list_id?: string | null;
@@ -64,6 +113,12 @@ export type CampaignOut = {
   id: string;
   name: string;
   status: CampaignStatus | string;
+  language: CampaignLanguage | string;
+  voice_provider: string | null;
+  voice_id: string | null;
+  voice_name: string | null;
+  voice_gender: string | null;
+  voice_accent: string | null;
   playbook_id: string | null;
   lead_list_id: string | null;
   folder_id?: string | null;
@@ -105,8 +160,9 @@ export type BusinessHours = {
   skip_holidays: boolean;
 };
 
-export type CampaignDraft = {
+export type CampaignDraft = CampaignVoiceFields & {
   name: string;
+  language: CampaignLanguage;
   playbook_id: string | null;
   lead_list_id: string | null;
   folder_id?: string | null;

@@ -36,6 +36,30 @@ ALL_CAMPAIGN_STATUSES = frozenset(
     }
 )
 
+# Campaign is the single source of truth for language across the whole
+# execution pipeline (voice STT/TTS at runtime; email/LinkedIn/future-channel
+# content authoring). MVP allowlist — hard rejection of anything else. See
+# docs/specs/multilingual-campaign-spec.md.
+CAMPAIGN_LANGUAGE_EN = "en"
+CAMPAIGN_LANGUAGE_FR = "fr"
+CAMPAIGN_LANGUAGE_DE = "de"
+CAMPAIGN_LANGUAGE_NL = "nl"
+CAMPAIGN_LANGUAGE_ES_MX = "es-MX"
+CAMPAIGN_LANGUAGE_HI = "hi"
+
+DEFAULT_CAMPAIGN_LANGUAGE = CAMPAIGN_LANGUAGE_EN
+
+ALL_CAMPAIGN_LANGUAGES = frozenset(
+    {
+        CAMPAIGN_LANGUAGE_EN,
+        CAMPAIGN_LANGUAGE_FR,
+        CAMPAIGN_LANGUAGE_DE,
+        CAMPAIGN_LANGUAGE_NL,
+        CAMPAIGN_LANGUAGE_ES_MX,
+        CAMPAIGN_LANGUAGE_HI,
+    }
+)
+
 
 class Campaign(BaseModel):
 
@@ -59,6 +83,28 @@ class Campaign(BaseModel):
         nullable=True,
         index=True,
     )
+
+    # Single source of truth for language across the whole execution
+    # pipeline — see ALL_CAMPAIGN_LANGUAGES above. Locked once the campaign
+    # leaves ``draft`` (enforced in CampaignService.update).
+    language: Mapped[str] = mapped_column(
+        String(10),
+        default=DEFAULT_CAMPAIGN_LANGUAGE,
+        server_default=DEFAULT_CAMPAIGN_LANGUAGE,
+    )
+
+    # Optional voice override — same shape as Playbook's voice_* columns.
+    # NULL means "no override, inherit the attached playbook's default
+    # voice" (current behavior, unchanged). Resolved in
+    # telephony/service.py::initiate_outbound, which prefers these over the
+    # playbook's own voice fields whenever voice_id is set. Locked once the
+    # campaign leaves draft, same as language. See docs/specs/
+    # multilingual-campaign-spec.md §11.
+    voice_provider: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    voice_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    voice_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    voice_gender: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    voice_accent: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     lead_list_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("lead_lists.id", ondelete="SET NULL"),

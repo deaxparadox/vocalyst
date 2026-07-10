@@ -179,6 +179,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
   const [validating, setValidating] = useState(false);
   const [validation, setValidation] = useState<WorkflowValidationResponse | null>(null);
   const [campaignName, setCampaignName] = useState<string | undefined>();
+  const [campaignLanguage, setCampaignLanguage] = useState<string | undefined>();
   const [campaignCompleted, setCampaignCompleted] = useState(false);
   const [selectedNode, setSelectedNode] = useState<Node<NodeData> | null>(null);
   const [templateSelectorOpen, setTemplateSelectorOpen] = useState(false);
@@ -203,6 +204,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
           .then((c) => {
             if (cancelled) return;
             setCampaignName(c.name);
+            setCampaignLanguage(c.language);
             if (c.status === "completed") setCampaignCompleted(true);
           })
           .catch(() => {});
@@ -503,6 +505,7 @@ function WorkflowBuilderInner({ campaignId }: { campaignId: string }) {
             node={selectedNode}
             onClose={() => setSelectedNode(null)}
             onConfigChange={onNodeConfigChange}
+            campaignLanguage={campaignLanguage}
           />
         )}
         {testPanelOpen && (

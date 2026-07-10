@@ -52,6 +52,32 @@ export async function generate(input: GenerateInput): Promise<GenerateResult> {
 }
 
 // ---------------------------------------------------------------------------
+// /ai/translate-template — authoring-time translate assist for campaign
+// content (Email today; channel-agnostic so LinkedIn/future channels can
+// call the same endpoint later — see docs/specs/multilingual-campaign-spec.md)
+// ---------------------------------------------------------------------------
+
+export type TranslateTemplateInput = {
+  fields: Record<string, string>;
+  target_language: string;
+};
+
+export type TranslateTemplateResult = {
+  fields: Record<string, string>;
+  token_warnings: Record<string, string[]>;
+};
+
+export async function translateTemplate(
+  input: TranslateTemplateInput
+): Promise<TranslateTemplateResult> {
+  const res = await api.post<TranslateTemplateResult>(
+    "/ai/translate-template",
+    input
+  );
+  return res.data;
+}
+
+// ---------------------------------------------------------------------------
 // /ai/converse
 // ---------------------------------------------------------------------------
 

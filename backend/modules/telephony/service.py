@@ -293,9 +293,34 @@ class TelephonyService:
         elif extra_context is None:
             extra_context = {}
 
+        # Campaign voice override — takes precedence over the playbook's
+        # default voice whenever the campaign has explicitly set one. NULL
+        # fields mean "no override, inherit the playbook default", so this
+        # is a no-op for every campaign that hasn't configured one. See
+        # docs/specs/multilingual-campaign-spec.md §11.
+        if campaign_id is not None:
+            campaign_voice = await asyncio.to_thread(
+                self._fetch_campaign_voice_override, campaign_id
+            )
+            if campaign_voice and campaign_voice.get("voice_id"):
+                effective_voice_id = campaign_voice["voice_id"]
+                effective_voice_name = campaign_voice.get("voice_name")
+                effective_voice_provider = (
+                    campaign_voice.get("voice_provider") or effective_voice_provider
+                )
+                log.info(
+                    "telephony.VOICE_APPLIED",
+                    campaign_id=str(campaign_id),
+                    voice_id=effective_voice_id,
+                    voice_name=effective_voice_name,
+                    provider=effective_voice_provider or "elevenlabs",
+                    source="campaign_override",
+                )
+
         # Country-based voice resolution. Fires only when the feature flag is
-        # on and neither the playbook nor the call request has set a voice_id.
-        # VoiceResolver handles all logging for detection, resolution, and fallback.
+        # on and neither the playbook/campaign nor the call request has set a
+        # voice_id. VoiceResolver handles all logging for detection,
+        # resolution, and fallback.
         if settings.COUNTRY_BASED_VOICE_ENABLED and not effective_voice_id:
             from modules.tts.voice_resolver import VoiceResolver
             _resolution = VoiceResolver().resolve(
@@ -420,6 +445,13 @@ class TelephonyService:
                     ),
                     "campaign_id": str(campaign_id) if campaign_id else None,
                     "opening_line": effective_opening,
+                    # Resolved above (campaign override -> playbook default ->
+                    # country-based -> env fallback) — the worker must use
+                    # THIS, not re-derive from its own Redis playbook snapshot,
+                    # or a campaign voice override never reaches the TTS call.
+                    "voice_id": effective_voice_id or settings.ELEVENLABS_VOICE_ID or None,
+                    "voice_name": effective_voice_name,
+                    "voice_provider": effective_voice_provider or "elevenlabs",
                 }
             )
             await self._livekit.dispatch_agent(
@@ -1021,6 +1053,76 @@ class TelephonyService:
         with _db_scope() as db:
             campaign = db.get(Campaign, campaign_id)
             return campaign.voicemail_config if campaign else None
+
+    @staticmethod
+    def _fetch_campaign_voice_override(
+        campaign_id: uuid.UUID,
+    ) -> dict | None:
+        """Return the campaign's voice override fields, or ``None``.
+
+        A ``voice_id`` of ``None`` means the campaign hasn't set an
+        override — the caller falls back to the playbook's default voice.
+        Also returns ``playbook_id`` so callers that only have a
+        ``campaign_id`` (e.g. the voice-preview endpoint) can chain to the
+        playbook's own voice without a second round-trip from the client.
+        """
+
+        from modules.campaign.model import Campaign
+
+        with _db_scope() as db:
+            campaign = db.get(Campaign, campaign_id)
+            if campaign is None:
+                return None
+            return {
+                "voice_id": campaign.voice_id,
+                "voice_name": campaign.voice_name,
+                "voice_provider": campaign.voice_provider,
+                "playbook_id": (
+                    str(campaign.playbook_id) if campaign.playbook_id else None
+                ),
+            }
+
+    @staticmethod
+    def _fetch_playbook_voice(playbook_id: uuid.UUID) -> dict | None:
+        """Return a playbook's own voice fields, or ``None``."""
+
+        from modules.playbook.model import Playbook
+
+        with _db_scope() as db:
+            playbook = db.get(Playbook, playbook_id)
+            if playbook is None:
+                return None
+            return {
+                "voice_id": playbook.voice_id,
+                "voice_name": playbook.voice_name,
+                "voice_provider": playbook.voice_provider,
+            }
+
+    @classmethod
+    def resolve_effective_voice(
+        cls, *, campaign_id: uuid.UUID
+    ) -> dict | None:
+        """Campaign override wins if set, else the campaign's playbook's own
+        voice — the same precedence ``initiate_outbound`` uses, exposed so
+        the voice-preview endpoint can resolve it identically instead of
+        trusting whatever `voice_id` the client happens to send. Returns
+        ``None`` (not an error) when neither has one set — the caller falls
+        back to its own explicit/default voice in that case.
+        """
+
+        campaign_voice = cls._fetch_campaign_voice_override(campaign_id)
+        if campaign_voice is None:
+            return None
+        if campaign_voice.get("voice_id"):
+            return {
+                "voice_id": campaign_voice["voice_id"],
+                "voice_name": campaign_voice.get("voice_name"),
+                "voice_provider": campaign_voice.get("voice_provider"),
+            }
+        playbook_id = campaign_voice.get("playbook_id")
+        if playbook_id:
+            return cls._fetch_playbook_voice(uuid.UUID(playbook_id))
+        return None
 
     def _apply_amd_update(
         self,

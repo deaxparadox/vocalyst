@@ -16,7 +16,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 
@@ -63,6 +63,37 @@ class GenerateResponse(BaseModel):
     completion_tokens: int = 0
     total_tokens: int = 0
     latency_ms: int
+
+
+# ---------------------------------------------------------------------------
+# /api/v1/ai/translate-template — authoring-time translate assist
+# ---------------------------------------------------------------------------
+#
+# Channel-agnostic by design (see docs/specs/multilingual-campaign-spec.md):
+# ``fields`` is a name-keyed dict rather than fixed ``subject``/``body``
+# params, so Email calls it with {"subject": ..., "body": ...} and LinkedIn
+# (later) can call it with {"message": ...} without a new endpoint.
+
+
+class TranslateTemplateRequest(BaseModel):
+    fields: dict[str, str] = Field(min_length=1)
+    target_language: str = Field(min_length=1, max_length=10)
+
+    @field_validator("fields")
+    @classmethod
+    def _fields_nonempty_values(cls, v: dict[str, str]) -> dict[str, str]:
+        for name, text in v.items():
+            if not text or not text.strip():
+                raise ValueError(f"fields.{name} must not be empty")
+        return v
+
+
+class TranslateTemplateResponse(BaseModel):
+    fields: dict[str, str]
+    #: Per-field warnings when a known {{token}} present in the source text
+    #: didn't survive translation verbatim — surfaced to the user, not raised
+    #: as an error, since the draft is still editable before saving.
+    token_warnings: dict[str, list[str]] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

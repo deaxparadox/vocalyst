@@ -2,6 +2,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import type { EmailConfig } from "@/types/workflow";
+import TranslateAssistButton from "./TranslateAssistButton";
 
 const VARIABLES = [
   "{{firstName}}",
@@ -15,11 +16,23 @@ const VARIABLES = [
 interface Props {
   config: EmailConfig;
   onChange: (next: EmailConfig) => void;
+  /** BCP-47 campaign language — omitted (e.g. English campaigns) hides the assist. */
+  campaignLanguage?: string;
 }
 
-export default function EmailConfigPanel({ config, onChange }: Props) {
+export default function EmailConfigPanel({ config, onChange, campaignLanguage }: Props) {
   return (
     <div className="flex flex-col gap-5">
+      {campaignLanguage && campaignLanguage !== "en" && (
+        <TranslateAssistButton
+          fields={{ subject: config.subject, body: config.body }}
+          targetLanguage={campaignLanguage}
+          onTranslated={(fields) =>
+            onChange({ ...config, subject: fields.subject, body: fields.body })
+          }
+        />
+      )}
+
       <div className="flex flex-col gap-1.5">
         <Label className="text-muted-foreground text-xs uppercase tracking-widest">Subject</Label>
         <Input

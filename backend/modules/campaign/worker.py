@@ -148,6 +148,10 @@ def _campaign_dial_context(
         "lead_email": lead.get("email") or "",
         "timezone": lead.get("timezone") or campaign.timezone or "UTC",
         "email_account_id": getattr(campaign, "email_account_id", None),
+        # Sourced from the frozen execution snapshot (written once at
+        # enqueue time in CampaignService._enqueue_leads), not re-queried —
+        # matches every other execution-context read in this module.
+        "language": ctx.get("language", "en"),
     }
 
 
@@ -288,6 +292,8 @@ def _dial_extra_context(dial: dict) -> dict:
         extra_ctx["timezone"] = dial["timezone"]
     if dial.get("email_account_id"):
         extra_ctx["email_account_id"] = str(dial["email_account_id"])
+    if dial.get("language"):
+        extra_ctx["language"] = dial["language"]
     return extra_ctx
 
 

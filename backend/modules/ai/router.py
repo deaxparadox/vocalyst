@@ -51,6 +51,8 @@ from modules.ai.schema import (
     QualificationSnapshot,
     TranscriptEntry,
     TranscriptResponse,
+    TranslateTemplateRequest,
+    TranslateTemplateResponse,
 )
 from modules.ai.service import AIService
 
@@ -118,6 +120,107 @@ async def generate(
         completion_tokens=result.stats.completion_tokens,
         total_tokens=result.stats.total_tokens,
         latency_ms=result.stats.latency_ms,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Authoring-time translate assist (Email node editor today; channel-agnostic
+# contract so LinkedIn/future channels can reuse it without a new endpoint —
+# see docs/specs/multilingual-campaign-spec.md).
+# ---------------------------------------------------------------------------
+
+
+def _strip_json_fences(text: str) -> str:
+    """Strip a leading/trailing ```json ... ``` (or bare ``` ... ```) fence.
+
+    GPT-4o wraps JSON in markdown fences fairly often even when explicitly
+    told not to — stripping defensively is cheaper and more reliable than
+    trying to prompt the behavior away entirely.
+    """
+
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped[3:]
+        if stripped.lower().startswith("json"):
+            stripped = stripped[4:]
+        if stripped.endswith("```"):
+            stripped = stripped[:-3]
+    return stripped.strip()
+
+
+def _translate_template_prompt(fields: dict[str, str], target_language: str) -> str:
+    from modules.campaign.template_tokens import KNOWN_TOKENS
+
+    field_list = "\n".join(f'  "{name}": {text!r}' for name, text in fields.items())
+    return (
+        "Translate each of the following campaign message fields into "
+        f"the language identified by the code '{target_language}'. "
+        "These fields may contain personalization placeholders in the exact "
+        "form {{tokenName}} (double curly braces, no spaces inside), drawn "
+        f"only from this fixed set: {sorted(KNOWN_TOKENS)}. "
+        "You MUST reproduce every such placeholder byte-for-byte, unchanged, "
+        "in its natural grammatical position in the translated sentence — "
+        "never translate, rename, retranslate, or alter the spacing/casing "
+        "of a placeholder. Translate only the surrounding prose.\n\n"
+        f"Fields:\n{{{field_list}\n}}\n\n"
+        "Respond with ONLY a single JSON object with exactly the same keys, "
+        "each value replaced by its translation. No markdown, no commentary."
+    )
+
+
+@router.post("/translate-template", response_model=TranslateTemplateResponse)
+async def translate_template(
+    data: TranslateTemplateRequest,
+    tenant=Depends(requires(Role.OWNER, Role.ADMIN, Role.AGENT)),
+    svc: AIService = Depends(get_ai_service),
+):
+    from modules.campaign.template_tokens import missing_tokens_after_translation
+
+    prompt = _translate_template_prompt(data.fields, data.target_language)
+    messages = [
+        ChatMessage(
+            role=MessageRole.SYSTEM,
+            content=(
+                "You are a precise translation assistant for outbound sales "
+                "campaign copy. You always preserve template placeholders "
+                "exactly and respond with strict JSON only."
+            ),
+        ),
+        ChatMessage(role=MessageRole.USER, content=prompt),
+    ]
+
+    try:
+        result = await svc.openai.complete(messages, temperature=0.2)
+    except AIError as exc:
+        raise _to_http(exc) from exc
+
+    import json as _json
+
+    try:
+        translated: dict[str, str] = _json.loads(_strip_json_fences(result.text))
+        if not isinstance(translated, dict):
+            raise ValueError("response was not a JSON object")
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(
+            502, "Translation response was not valid JSON — please retry"
+        ) from exc
+
+    missing = {k: v for k, v in data.fields.items() if k not in translated}
+    if missing:
+        raise HTTPException(
+            502,
+            f"Translation response was missing field(s): {sorted(missing)}",
+        )
+
+    token_warnings: dict[str, list[str]] = {}
+    for name, original in data.fields.items():
+        gaps = missing_tokens_after_translation(original, translated[name])
+        if gaps:
+            token_warnings[name] = [f"missing or altered token: {{{{{t}}}}}" for t in gaps]
+
+    return TranslateTemplateResponse(
+        fields={k: translated[k] for k in data.fields},
+        token_warnings=token_warnings,
     )
 
 

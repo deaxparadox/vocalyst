@@ -135,6 +135,12 @@ class CampaignService:
                 else None
             ),
             email_account_id=data.email_account_id,
+            language=data.language,
+            voice_provider=data.voice_provider,
+            voice_id=data.voice_id,
+            voice_name=data.voice_name,
+            voice_gender=data.voice_gender,
+            voice_accent=data.voice_accent,
         )
         CampaignRepository.create(db, campaign)
         db.commit()
@@ -208,6 +214,12 @@ class CampaignService:
                     calls_per_hour=r.calls_per_hour,
                     max_concurrent_calls=r.max_concurrent_calls,
                     email_account_id=r.email_account_id,
+                    language=r.language,
+                    voice_provider=r.voice_provider,
+                    voice_id=r.voice_id,
+                    voice_name=r.voice_name,
+                    voice_gender=r.voice_gender,
+                    voice_accent=r.voice_accent,
                     created_at=r.created_at,
                     updated_at=r.updated_at,
                     playbook_name=pb_names.get(r.playbook_id),
@@ -273,6 +285,44 @@ class CampaignService:
             if not is_valid_status(fields["status"]):
                 raise HTTPException(400, f"invalid status '{fields['status']}'")
             campaign.status = fields["status"]
+        if "language" in fields and fields["language"] is not None:
+            # Locked once the campaign leaves draft: language drives the whole
+            # execution pipeline (voice STT/TTS, authored content), and letting
+            # it drift after leads have been contacted would silently desync
+            # already-dispatched content/calls from a newly-declared language.
+            if (
+                fields["language"] != campaign.language
+                and campaign.status != CAMPAIGN_STATUS_DRAFT
+            ):
+                raise HTTPException(
+                    400,
+                    "language cannot be changed once the campaign has left draft",
+                )
+            campaign.language = fields["language"]
+        _VOICE_FIELDS = (
+            "voice_provider",
+            "voice_id",
+            "voice_name",
+            "voice_gender",
+            "voice_accent",
+        )
+        if any(f in fields for f in _VOICE_FIELDS):
+            # Same lock rationale as language: a voice override drives what
+            # actually gets synthesized on a live call, so letting it drift
+            # mid-flight would desync from calls already in progress.
+            changed = any(
+                f in fields and fields[f] != getattr(campaign, f)
+                for f in _VOICE_FIELDS
+            )
+            if changed and campaign.status != CAMPAIGN_STATUS_DRAFT:
+                raise HTTPException(
+                    400,
+                    "voice override cannot be changed once the campaign has "
+                    "left draft",
+                )
+            for f in _VOICE_FIELDS:
+                if f in fields:
+                    setattr(campaign, f, fields[f])
         if "email_account_id" in fields:
             from modules.email_accounts.service import EmailAccountService
 
@@ -597,6 +647,11 @@ class CampaignService:
                 context={
                     "campaign_id": str(campaign.id),
                     "playbook_id": str(campaign.playbook_id),
+                    # Written once here for every execution regardless of node
+                    # type, so any handler (CALL today; EMAIL/LINKEDIN/future
+                    # channels) can read it without re-querying the campaign.
+                    # Only CallNodeHandler consumes it in this phase.
+                    "language": campaign.language,
                     "lead": {
                         "id": str(lead.id),
                         "name": " ".join(

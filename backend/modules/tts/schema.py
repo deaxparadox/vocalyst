@@ -92,6 +92,16 @@ class VoicePreviewRequest(BaseModel):
     voice_id: str | None = Field(default=None, max_length=64)
     provider: str | None = Field(default=None, max_length=32)
     model_id: str | None = Field(default=None, max_length=64)
+    campaign_id: str | None = Field(
+        default=None,
+        max_length=64,
+        description=(
+            "When set, the server resolves the campaign's effective voice "
+            "(campaign override, else its playbook's default) and previews "
+            "that instead of voice_id/provider — the same precedence the "
+            "live call uses, so preview and the live agent can't diverge."
+        ),
+    )
     text: str = Field(
         default="Hi, this is your AI agent. Thank you for taking my call.",
         min_length=1,

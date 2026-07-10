@@ -49,7 +49,19 @@ def build_call_extra_context(
 
     if caller_extra:
         if playbook_controls_call:
-            for key in ("lead_name", "lead_phone", "lead_email", "timezone", "email_account_id"):
+            for key in (
+                "lead_name",
+                "lead_phone",
+                "lead_email",
+                "timezone",
+                "email_account_id",
+                # Campaign-level language (see docs/specs/
+                # multilingual-campaign-spec.md) must survive here even
+                # though the playbook otherwise controls the call — it's
+                # not a conversation knob, it's what STT/TTS get configured
+                # with downstream.
+                "language",
+            ):
                 if key in caller_extra and caller_extra[key]:
                     ctx[key] = caller_extra[key]
         else:

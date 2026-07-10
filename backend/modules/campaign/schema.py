@@ -8,7 +8,52 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from modules.campaign.model import ALL_CAMPAIGN_STATUSES
+from modules.campaign.model import (
+    ALL_CAMPAIGN_LANGUAGES,
+    ALL_CAMPAIGN_STATUSES,
+    DEFAULT_CAMPAIGN_LANGUAGE,
+)
+from modules.tts.voice_registry import ALL_GENDERS, SUPPORTED_VOICE_PROVIDERS
+
+
+def _validate_language(v: str) -> str:
+    if v not in ALL_CAMPAIGN_LANGUAGES:
+        raise ValueError(
+            f"language must be one of {sorted(ALL_CAMPAIGN_LANGUAGES)}"
+        )
+    return v
+
+
+# Voice override validation mirrors modules/playbook/schema.py's
+# _validate_voice_provider / _validate_voice_gender exactly — same
+# vocabulary, same "blank means unset" normalization. voice_accent is
+# deliberately NOT validated against a fixed set (same as Playbook): accent
+# values vary a lot across languages (e.g. "parisian", "mexican") and
+# ALL_ACCENTS only covers the English UI dropdown.
+
+
+def _validate_voice_provider(v: str | None) -> str | None:
+    if v is None:
+        return v
+    v = v.strip().lower()
+    if not v:
+        return None
+    if v not in SUPPORTED_VOICE_PROVIDERS:
+        raise ValueError(
+            f"voice_provider must be one of {sorted(SUPPORTED_VOICE_PROVIDERS)}"
+        )
+    return v
+
+
+def _validate_voice_gender(v: str | None) -> str | None:
+    if v is None:
+        return v
+    v = v.strip().lower()
+    if not v:
+        return None
+    if v not in ALL_GENDERS:
+        raise ValueError(f"voice_gender must be one of {sorted(ALL_GENDERS)}")
+    return v
 
 
 # ---------------------------------------------------------------------------
@@ -112,6 +157,29 @@ class CreateCampaign(BaseModel):
     # the schedule instead of leaving the campaign as a ``draft``.
     launch: bool = False
     email_account_id: uuid.UUID | None = None
+    language: str = DEFAULT_CAMPAIGN_LANGUAGE
+    # Optional voice override — NULL/unset means "inherit the attached
+    # playbook's default voice" (see docs/specs/multilingual-campaign-spec.md §11).
+    voice_provider: str | None = Field(default=None, max_length=32)
+    voice_id: str | None = Field(default=None, max_length=64)
+    voice_name: str | None = Field(default=None, max_length=120)
+    voice_gender: str | None = Field(default=None, max_length=16)
+    voice_accent: str | None = Field(default=None, max_length=32)
+
+    @field_validator("language")
+    @classmethod
+    def _language(cls, v: str) -> str:
+        return _validate_language(v)
+
+    @field_validator("voice_provider")
+    @classmethod
+    def _voice_provider(cls, v: str | None) -> str | None:
+        return _validate_voice_provider(v)
+
+    @field_validator("voice_gender")
+    @classmethod
+    def _voice_gender(cls, v: str | None) -> str | None:
+        return _validate_voice_gender(v)
 
 
 class UpdateCampaign(BaseModel):
@@ -126,6 +194,12 @@ class UpdateCampaign(BaseModel):
     voicemail_config: CampaignVoicemailConfig | None = None
     status: str | None = None
     email_account_id: uuid.UUID | None = None
+    language: str | None = None
+    voice_provider: str | None = Field(default=None, max_length=32)
+    voice_id: str | None = Field(default=None, max_length=64)
+    voice_name: str | None = Field(default=None, max_length=120)
+    voice_gender: str | None = Field(default=None, max_length=16)
+    voice_accent: str | None = Field(default=None, max_length=32)
 
     @field_validator("status")
     @classmethod
@@ -137,6 +211,23 @@ class UpdateCampaign(BaseModel):
                 f"status must be one of {sorted(ALL_CAMPAIGN_STATUSES)}"
             )
         return v
+
+    @field_validator("language")
+    @classmethod
+    def _language(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        return _validate_language(v)
+
+    @field_validator("voice_provider")
+    @classmethod
+    def _voice_provider(cls, v: str | None) -> str | None:
+        return _validate_voice_provider(v)
+
+    @field_validator("voice_gender")
+    @classmethod
+    def _voice_gender(cls, v: str | None) -> str | None:
+        return _validate_voice_gender(v)
 
 
 class ActivateCampaign(BaseModel):
@@ -152,6 +243,12 @@ class CampaignOut(BaseModel):
     id: uuid.UUID
     name: str
     status: str
+    language: str = DEFAULT_CAMPAIGN_LANGUAGE
+    voice_provider: str | None = None
+    voice_id: str | None = None
+    voice_name: str | None = None
+    voice_gender: str | None = None
+    voice_accent: str | None = None
     playbook_id: uuid.UUID | None = None
     lead_list_id: uuid.UUID | None = None
     folder_id: uuid.UUID | None = None

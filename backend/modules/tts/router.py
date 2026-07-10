@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Response
 
@@ -84,12 +85,31 @@ async def voice_preview(
     Uses the *exact* voice that will be used on calls (the resolved
     ``voice_id``), falling back to ``ELEVENLABS_VOICE_ID`` when none is
     given. Returns ``audio/mpeg`` bytes the frontend can play directly.
+
+    When ``campaign_id`` is given, the campaign's effective voice (override,
+    else its playbook's default) is resolved server-side via the same
+    precedence ``initiate_outbound`` uses on the live call, overriding
+    whatever ``voice_id``/``provider`` the client sent — this is what keeps
+    preview and the live agent from diverging.
     """
 
-    provider = (data.provider or voice_registry.DEFAULT_VOICE_PROVIDER).lower()
-    effective_voice = data.voice_id or tts.default_voice_id
+    voice_id = data.voice_id
+    provider_in = data.provider
+    if data.campaign_id:
+        from modules.telephony.service import TelephonyService
+
+        resolved = await asyncio.to_thread(
+            TelephonyService.resolve_effective_voice,
+            campaign_id=uuid.UUID(data.campaign_id),
+        )
+        if resolved and resolved.get("voice_id"):
+            voice_id = resolved["voice_id"]
+            provider_in = resolved.get("voice_provider") or provider_in
+
+    provider = (provider_in or voice_registry.DEFAULT_VOICE_PROVIDER).lower()
+    effective_voice = voice_id or tts.default_voice_id
     known = voice_registry.get_voice(provider, effective_voice) if effective_voice else None
-    voice_name = known.name if known else (data.voice_id and "Custom") or "default"
+    voice_name = known.name if known else (voice_id and "Custom") or "default"
 
     log.info(
         "tts.VOICE_PREVIEW_REQUESTED",
@@ -117,7 +137,7 @@ async def voice_preview(
     try:
         audio = await tts.synthesize(
             data.text,
-            voice_id=data.voice_id or None,
+            voice_id=voice_id or None,
             model_id=data.model_id,
             output_format=settings.ELEVENLABS_PREVIEW_FORMAT,
         )

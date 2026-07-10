@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import type { WizardDraft } from "../types";
 import { COMMON_TIMEZONES } from "../types";
+import { CAMPAIGN_LANGUAGES, type CampaignLanguage } from "@/types/campaign";
 import {
   listEmailAccounts,
   type EmailAccount,
@@ -110,6 +111,32 @@ export default function CampaignDetailsStep({ draft, onChange }: Props) {
           </Select>
           <p className="text-[11px] text-white/25">
             Group this campaign with a client's lead lists and playbooks
+          </p>
+        </div>
+
+        {/* Language */}
+        <div className="flex flex-col gap-2">
+          <Label className="text-white/55 text-[10px] uppercase tracking-[0.12em] font-semibold">
+            Campaign Language <span className="text-rose-400">*</span>
+          </Label>
+          <Select
+            value={draft.language}
+            onValueChange={(v) => onChange({ language: v as CampaignLanguage })}
+          >
+            <SelectTrigger className="bg-white/[0.04] border-white/[0.10] text-white h-11 focus:border-violet-500/60 focus:bg-white/[0.06] transition-colors">
+              <SelectValue placeholder="Select language…" />
+            </SelectTrigger>
+            <SelectContent className="bg-[#111114] border-white/[0.10] shadow-2xl shadow-black/50">
+              {CAMPAIGN_LANGUAGES.map((l) => (
+                <SelectItem key={l.value} value={l.value} className="text-white/80 focus:bg-violet-900/30 focus:text-white">
+                  {l.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-[11px] text-white/25">
+            Drives voice calls, and is the language email/LinkedIn content
+            should be authored in. Locked once the campaign leaves draft.
           </p>
         </div>
 

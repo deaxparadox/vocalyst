@@ -254,12 +254,28 @@ _DEFAULT_CONTEXT: dict[str, str] = {
 }
 
 
+#: Friendly display names for the campaign-language instruction below.
+#: Deliberately independent of campaign/model.py's ALL_CAMPAIGN_LANGUAGES —
+#: this module must not import from campaign (campaign already imports
+#: from ai, e.g. worker.py/call_handler.py, so the reverse import would
+#: risk a circular dependency). Unmapped codes fall back to the raw code.
+_LANGUAGE_DISPLAY_NAMES: dict[str, str] = {
+    "en": "English",
+    "fr": "French",
+    "de": "German",
+    "nl": "Dutch",
+    "es-mx": "Mexican Spanish",
+    "hi": "Hindi",
+}
+
+
 def render_system_prompt(
     *,
     persona: str | Persona | None = None,
     framework: QualificationFramework | str | None = None,
     extra_context: dict[str, Any] | None = None,
     playbook: PlaybookRuntimeConfig | None = None,
+    language: str | None = None,
 ) -> str:
     """Render the final system prompt for a turn.
 
@@ -268,6 +284,13 @@ def render_system_prompt(
 
     When ``playbook.system_prompt`` is set it replaces the persona template
     entirely; otherwise the persona template is used.
+
+    ``language`` (a campaign-language code, e.g. ``"fr"``) is optional and
+    defaults to no-op — omitting it (or passing ``"en"``) preserves the
+    exact prior behavior for every existing caller. When set to anything
+    else, a language instruction is appended after the guardrails so the
+    model responds in that language regardless of what language the
+    persona/playbook template text itself is written in.
     """
 
     if playbook is not None:
@@ -346,4 +369,11 @@ def render_system_prompt(
         rendered = f"{rendered}\n\n{str(dynamic).strip()}"
     # Guardrails go last so they win any conflict with persona/playbook text.
     rendered = f"{rendered}\n\n{_GLOBAL_GUARDRAILS}"
+    if language and language.lower() != "en":
+        language_name = _LANGUAGE_DISPLAY_NAMES.get(language.lower(), language)
+        rendered = (
+            f"{rendered}\n\nRespond only in {language_name} ({language}) for "
+            "this entire call, regardless of what language the rest of this "
+            "prompt is written in."
+        )
     return rendered.strip()

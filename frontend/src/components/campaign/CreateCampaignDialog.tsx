@@ -50,8 +50,12 @@ import {
 import { listLeadLists, type LeadList } from "@/services/leadList";
 import { listFolders } from "@/services/folders";
 import type { Folder } from "@/types/folder";
+import CampaignVoicePicker from "@/components/campaigns/CampaignVoicePicker";
 import {
+  CAMPAIGN_LANGUAGES,
+  DEFAULT_CAMPAIGN_LANGUAGE,
   WEEKDAYS,
+  emptyCampaignVoice,
   type CampaignDraft,
   type CampaignOut,
   type Weekday,
@@ -111,6 +115,14 @@ const launchSchema = z.object({
     .trim()
     .min(2, "Name must be at least 2 characters")
     .max(120, "Name is too long"),
+  language: z.enum(["en", "fr", "de", "nl", "es-MX", "hi"]),
+  // Optional voice override — null/unset means "inherit the playbook's
+  // default voice" (see docs/specs/multilingual-campaign-spec.md §11).
+  voice_provider: z.string().nullable(),
+  voice_id: z.string().nullable(),
+  voice_name: z.string().nullable(),
+  voice_gender: z.string().nullable(),
+  voice_accent: z.string().nullable(),
   // Optional — campaigns created via the wizard don't have a playbook.
   // Required only at launch time (checked manually in handleLaunch).
   playbook_id: z.string().nullable().optional(),
@@ -162,6 +174,8 @@ function todayLocalISODate(): string {
 function defaultDraft(): CampaignDraft {
   return {
     name: "",
+    language: DEFAULT_CAMPAIGN_LANGUAGE,
+    ...emptyCampaignVoice(),
     playbook_id: null,
     lead_list_id: null,
     folder_id: null,
@@ -239,6 +253,26 @@ export default function CreateCampaignDialog({
     control,
     name: "schedule.start_immediately",
   });
+
+  const watchedLanguage = useWatch({ control, name: "language" });
+  const watchedPlaybookId = useWatch({ control, name: "playbook_id" });
+  const watchedVoice = useWatch({
+    control,
+    name: [
+      "voice_provider",
+      "voice_id",
+      "voice_name",
+      "voice_gender",
+      "voice_accent",
+    ],
+  });
+  const [
+    watchedVoiceProvider,
+    watchedVoiceId,
+    watchedVoiceName,
+    watchedVoiceGender,
+    watchedVoiceAccent,
+  ] = watchedVoice;
 
   const timezoneOptions = useMemo(() => {
     const local = resolveLocalTimezone();
@@ -472,6 +506,82 @@ export default function CreateCampaignDialog({
                 className="h-9 bg-white/[0.03] border-white/[0.08]"
                 {...register("name")}
               />
+            </FormField>
+
+            <FormField
+              label="Campaign language"
+              required
+              error={errors.language?.message}
+            >
+              <Controller
+                control={control}
+                name="language"
+                render={({ field }) => {
+                  const locked = isEditing && campaign?.status !== "draft";
+                  return (
+                    <Select
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      disabled={locked}
+                    >
+                      <SelectTrigger className="w-full h-9 bg-white/[0.03] border-white/[0.08] text-[13px]">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent
+                        className="bg-[#111114] border-white/[0.08]"
+                        position="popper"
+                      >
+                        {CAMPAIGN_LANGUAGES.map((l) => (
+                          <SelectItem key={l.value} value={l.value}>
+                            {l.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  );
+                }}
+              />
+              {isEditing && campaign?.status !== "draft" && (
+                <p className="text-[11px] text-white/40">
+                  Locked — language can't change once a campaign has left draft.
+                </p>
+              )}
+            </FormField>
+
+            <FormField label="Voice configuration">
+              <CampaignVoicePicker
+                language={watchedLanguage}
+                playbookId={watchedPlaybookId ?? null}
+                campaignId={campaign?.id ?? null}
+                value={{
+                  voice_provider: watchedVoiceProvider,
+                  voice_id: watchedVoiceId,
+                  voice_name: watchedVoiceName,
+                  voice_gender: watchedVoiceGender,
+                  voice_accent: watchedVoiceAccent,
+                }}
+                disabled={isEditing && campaign?.status !== "draft"}
+                onChange={(patch) => {
+                  for (const [key, val] of Object.entries(patch)) {
+                    setValue(
+                      key as
+                        | "voice_provider"
+                        | "voice_id"
+                        | "voice_name"
+                        | "voice_gender"
+                        | "voice_accent",
+                      val,
+                      { shouldDirty: true }
+                    );
+                  }
+                }}
+              />
+              {isEditing && campaign?.status !== "draft" && (
+                <p className="text-[11px] text-white/40">
+                  Locked — voice override can't change once a campaign has left
+                  draft.
+                </p>
+              )}
             </FormField>
           </Section>
 

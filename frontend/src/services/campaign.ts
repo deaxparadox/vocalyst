@@ -8,6 +8,7 @@ import type {
   CampaignOut,
   VoicemailConfig,
 } from "@/types/campaign";
+import { DEFAULT_CAMPAIGN_LANGUAGE } from "@/types/campaign";
 
 export type CreateCampaignResponse = {
   id: string;
@@ -53,6 +54,12 @@ export type ActivateCampaignResponse = {
 function toApiPayload(input: CampaignDraft) {
   return {
     name: input.name.trim(),
+    language: input.language,
+    voice_provider: input.voice_provider,
+    voice_id: input.voice_id,
+    voice_name: input.voice_name,
+    voice_gender: input.voice_gender,
+    voice_accent: input.voice_accent,
     playbook_id: input.playbook_id,
     lead_list_id: input.lead_list_id,
     folder_id: input.folder_id ?? null,
@@ -265,6 +272,13 @@ export function campaignToDraft(c: CampaignOut): CampaignDraft {
 
   return {
     name: c.name,
+    language:
+      (c.language as CampaignDraft["language"]) ?? DEFAULT_CAMPAIGN_LANGUAGE,
+    voice_provider: c.voice_provider ?? null,
+    voice_id: c.voice_id ?? null,
+    voice_name: c.voice_name ?? null,
+    voice_gender: c.voice_gender ?? null,
+    voice_accent: c.voice_accent ?? null,
     playbook_id: c.playbook_id,
     lead_list_id: c.lead_list_id,
     folder_id: c.folder_id ?? null,

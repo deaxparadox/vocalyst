@@ -57,9 +57,16 @@ interface Props {
   node: Node<NodeData>;
   onClose: () => void;
   onConfigChange: (nodeId: string, config: NodeConfig) => void;
+  /** BCP-47 campaign language — threaded to node editors that offer translate-assist. */
+  campaignLanguage?: string;
 }
 
-export default function NodeConfigDrawer({ node, onClose, onConfigChange }: Props) {
+export default function NodeConfigDrawer({
+  node,
+  onClose,
+  onConfigChange,
+  campaignLanguage,
+}: Props) {
   const nodeType = (node.type ?? "").toUpperCase();
   const meta = NODE_META[nodeType];
   const Icon = meta?.icon ?? Mail;
@@ -101,6 +108,7 @@ export default function NodeConfigDrawer({ node, onClose, onConfigChange }: Prop
           <EmailConfigPanel
             config={config as EmailConfig}
             onChange={handleChange}
+            campaignLanguage={campaignLanguage}
           />
         )}
         {nodeType === "CALL" && (

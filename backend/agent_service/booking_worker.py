@@ -387,10 +387,21 @@ async def entrypoint(ctx: JobContext) -> None:
                 "lead_name": userdata.ctx.lead_name or "there",
                 "workflow_block": booking_block,
             },
+            language=meta.get("language", "en"),
+        )
+        # `meta["voice_id"]` is the RUNTIME-EFFECTIVE voice resolved in
+        # initiate_outbound (campaign override -> playbook default ->
+        # country-based -> env fallback) — it must win over `runtime.voice_id`,
+        # which is only ever the playbook's OWN default, reconstructed here
+        # from the Redis snapshot. Falling back to `runtime.voice_id` keeps
+        # console/test dispatches (no telephony `meta`) working unchanged.
+        resolved_voice_id = meta.get("voice_id") or runtime.voice_id
+        resolved_voice_provider = (
+            meta.get("voice_provider") or runtime.voice_provider or "elevenlabs"
         )
         voice_id = (
-            runtime.voice_id
-            if (runtime.voice_provider or "elevenlabs") == "elevenlabs" and runtime.voice_id
+            resolved_voice_id
+            if resolved_voice_provider == "elevenlabs" and resolved_voice_id
             else ELEVEN_VOICE_ID
         )
         opening_line = meta.get("opening_line") or runtime.opening_line
@@ -403,7 +414,11 @@ async def entrypoint(ctx: JobContext) -> None:
         )
     else:
         instructions = _fallback_instructions(tz=tz, today=today_local, confirm_tz=used_default)
-        voice_id = ELEVEN_VOICE_ID
+        voice_id = (
+            meta.get("voice_id")
+            if (meta.get("voice_provider") or "elevenlabs") == "elevenlabs" and meta.get("voice_id")
+            else ELEVEN_VOICE_ID
+        )
         opening_line = None
         log.warning("agent.no_playbook_using_fallback", call_id=userdata.call_id)
 
@@ -423,7 +438,11 @@ async def entrypoint(ctx: JobContext) -> None:
             activation_threshold=VAD_ACTIVATION_THRESHOLD,
             min_speech_duration=VAD_MIN_SPEECH_DURATION,
         ),
-        stt=deepgram.STT(model=DEEPGRAM_MODEL, language="en", api_key=_require("DEEPGRAM_API_KEY")),
+        stt=deepgram.STT(
+            model=DEEPGRAM_MODEL,
+            language=meta.get("language", "en"),
+            api_key=_require("DEEPGRAM_API_KEY"),
+        ),
         llm=openai.LLM(model=OPENAI_MODEL, api_key=_require("OPENAI_API_KEY")),
         tts=elevenlabs.TTS(
             voice_id=voice_id, model=ELEVEN_MODEL, api_key=_require("ELEVENLABS_API_KEY")

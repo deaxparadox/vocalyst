@@ -39,6 +39,7 @@ import type { WorkflowGraph } from "@/types/workflow";
 import {
   defaultDraft,
   DRAFT_STORAGE_KEY,
+  inferCampaignPlaybookId,
   WIZARD_STEPS,
   type WizardDraft,
 } from "./types";
@@ -99,28 +100,6 @@ function clearDraft() {
   } catch {
     /* ignore */
   }
-}
-
-function inferCampaignPlaybookId(nodes: unknown[]): string | null {
-  for (const node of nodes) {
-    if (!node || typeof node !== "object") continue;
-    const record = node as Record<string, unknown>;
-    if (record.type !== "CALL") continue;
-
-    const config = record.config;
-    if (config && typeof config === "object") {
-      const playbookId = (config as Record<string, unknown>).playbook_id;
-      if (typeof playbookId === "string" && playbookId.trim()) {
-        return playbookId;
-      }
-    }
-
-    const playbookId = record.playbook_id;
-    if (typeof playbookId === "string" && playbookId.trim()) {
-      return playbookId;
-    }
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +214,12 @@ export default function CampaignWizard({ onClose, onCreated, initialFolderId }: 
       // 1. Create campaign (always as draft first so we can attach the workflow)
       const campaignPayload = {
         name: draft.name.trim(),
+        language: draft.language,
+        voice_provider: draft.voice_provider,
+        voice_id: draft.voice_id,
+        voice_name: draft.voice_name,
+        voice_gender: draft.voice_gender,
+        voice_accent: draft.voice_accent,
         playbook_id: inferCampaignPlaybookId(draft.workflow_nodes),
         lead_list_id: draft.lead_list_id,
         folder_id: draft.folder_id,

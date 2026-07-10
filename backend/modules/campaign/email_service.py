@@ -46,30 +46,13 @@ from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from common.logging import get_logger
+from modules.campaign.template_tokens import KNOWN_TOKENS as _KNOWN_TOKENS
+from modules.campaign.template_tokens import TOKEN_RE as _TOKEN_RE
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
 
 log = get_logger("campaign.email_service")
-
-# ---------------------------------------------------------------------------
-# Template vocabulary
-# ---------------------------------------------------------------------------
-
-#: All recognised ``{{token}}`` names, mapped to the key they resolve from the
-#: lead context dict.  Order here controls validation error messages.
-_TOKEN_MAP: dict[str, str] = {
-    "firstName": "first_name",
-    "lastName": "last_name",
-    "company": "company",
-    "jobTitle": "job_title",
-    "email": "email",
-    "phone": "phone",
-    "name": "name",
-}
-
-_KNOWN_TOKENS: frozenset[str] = frozenset(_TOKEN_MAP)
-_TOKEN_RE = re.compile(r"\{\{(\w+)\}\}")
 
 
 # ---------------------------------------------------------------------------

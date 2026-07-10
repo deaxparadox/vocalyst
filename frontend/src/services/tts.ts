@@ -33,6 +33,11 @@ export async function getVoiceRegistry(): Promise<VoiceRegistry> {
 export type VoicePreviewInput = {
   voice_id?: string | null;
   provider?: string | null;
+  /** When set, the server resolves the campaign's effective voice
+   *  (override, else its playbook's default) and previews that instead —
+   *  the same precedence the live call uses, so preview and the live agent
+   *  can't diverge. Takes priority over voice_id/provider when present. */
+  campaign_id?: string | null;
   text?: string;
 };
 
